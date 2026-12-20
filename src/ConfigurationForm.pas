@@ -637,6 +637,7 @@ begin
   ComboBox1.Enabled := False;
   Button1.Caption := '保存修改';
   Button2.Caption := '取消编辑';
+  ListView1.Enabled := False;
   filedit.SetFocus;
 end;
 
@@ -678,14 +679,14 @@ begin
   NewItem._tip := NewTip;
   SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
   try
+    if not Assigned(SettingsObj) then
+      raise Exception.Create('The launcher settings JSON section is missing');
     g_core.json.Settings.AddOrSetValue(FEditingKey, NewItem);
     if Assigned(SettingsObj) then
       add_or_update(SettingsObj, FEditingKey, NewItem.image_file_name,
         NewItem.FilePath, NewItem._tip);
     file_map.AddOrSetValue(FEditingKey,
-      Format('%s,%s,%s', [NewItem.image_file_name,
-        IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'img\' + NewItem.image_file_name,
-        NewItem._tip]));
+      Format('%s,%s,%s', [NewItem.image_file_name, NewItem.FilePath, NewItem._tip]));
     SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
   except
     on E: Exception do
@@ -714,6 +715,7 @@ begin
   FEditing := False;
   FEditingKey := '';
   CheckBox1.Enabled := True;
+  ListView1.Enabled := True;
   imgEdit1.Enabled := CheckBox1.Checked;
   text_edit.Enabled := not CheckBox1.Checked;
   ComboBox1.Enabled := True;

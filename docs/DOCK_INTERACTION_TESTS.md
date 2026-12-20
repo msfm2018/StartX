@@ -27,6 +27,10 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-019 | Start StartX with a legacy configuration that does not contain the built-in `startx` entry. | The built-in Start item is registered before node construction; the model count, node-array length, and visible entries match. |
 | DCK-020 | Move the main Dock to another monitor while the side action bar is open. | The side bar follows the Dock's monitor and snaps to that monitor's left/right work-area edge. |
 | DCK-021 | Move the Dock between monitors with different DPI settings. | Side-bar width, panel height, and icon size are recalculated once for the new DPI without multiplying an already-scaled size. |
+| DCK-022 | Drop an executable, shortcut, or folder onto the Dock. | A launcher is added with its full target path, generic bundled icon, and filename tooltip; the new item appears at the end and is saved immediately. |
+| DCK-023 | Drop the same target more than once. | Duplicate paths are ignored and do not create duplicate launcher entries. |
+| DCK-024 | Drop several files together, including one invalid path. | Valid targets are added; an invalid target is logged without preventing the remaining files from being processed. |
+| DCK-025 | Make the configuration file unwritable and drop a new target. | The failed save is logged, and the just-added in-memory item is rolled back rather than shown as a saved launcher. |
 
 ## Verification status
 

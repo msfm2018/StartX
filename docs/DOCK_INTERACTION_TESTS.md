@@ -58,6 +58,16 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-048 | Run smooth layout with nil entries inside the node array and a valid node before or after them. | Width calculation uses the last live node, and repositioning skips nil entries while spacing live nodes safely. |
 | DCK-049 | Run smooth layout when every node slot is nil or the effective count is zero. | The animation exits without reading an invalid index or changing the Dock bounds. |
 
+## Multi-monitor DPI and layout consistency
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| DCK-050 | Start StartX on a 150% or 200% monitor, hide and show the main form again. | `ScaleFactor` is read from the current HWND DPI; reopening does not reset node sizing to 100%. |
+| DCK-051 | Move the Dock between monitors with different scale factors. | `WM_DPICHANGED` updates the scale before rebuilding nodes; a zero DPI value falls back to the effective window DPI. |
+| DCK-052 | Trigger pure layout and full node reconstruction at the same DPI with identical settings. | Both paths calculate the same form-height policy; pure layout no longer uses a fixed unscaled height formula. |
+| DCK-053 | Run release and debug builds for Win32 and Win64. | The project configuration declares PerMonitorV2 awareness for all four build combinations; runtime code does not attempt to change process awareness after HWND creation. |
+| DCK-054 | Change the Dock monitor and allow the side bar to be recreated. | The side bar derives its scale and work area from the owner window's current monitor and remains aligned to that monitor. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

@@ -53,7 +53,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 3. The side bar uses hard-coded dimensions, icon paths, and action entries; move these into a centralized model/configuration.
 4. Mica/Acrylic calls use numeric attribute identifiers and incomplete fallback handling; isolate OS-version checks and use named constants where supported by the selected Delphi SDK.
 5. Window style manipulation and shell launching need checked return values and pointer-size-safe APIs.
-6. Accessibility, keyboard navigation, focus behavior, and reduced-animation behavior are not yet systematically addressed.
+6. Accessibility is partially addressed by the opt-in Dock keyboard mode and configuration keyboard controls; screen-reader semantics, high-contrast verification, focus restoration, and reduced-animation behavior remain to be addressed.
 
 ## P1 implementation progress
 
@@ -104,8 +104,9 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - The built-in Start item is now registered before node construction, keeping the ordered model and visual node array in sync on first launch when the legacy config has no `startx` entry.
 - Added native Windows file-drop handling to the Dock. Dropped files, shortcuts, folders, and HTTP(S) targets become launcher entries with a stable path hash and the bundled generic `a.png` icon; duplicates are ignored, invalid paths are logged, and each accepted item is persisted immediately. A failed config save rolls the item back.
 - Added keyboard support to the configuration window: Tab navigation is retained, Escape closes through the normal form lifecycle, and Delete removes the selected launcher only after confirmation. Deletion saves immediately; on save failure the in-memory settings/order and JSON object are restored.
-- The Dock launcher surface itself is not yet keyboard-navigable: its launchers are `TImage` controls and the current Dock activation/click-through behavior needs a deliberate focus model before adding arrow-key navigation. Do not treat this as complete accessibility support.
-- Added `docs/DOCK_INTERACTION_TESTS.md` with drag-reorder persistence, external file drops, blank-background movement, negative-coordinate secondary monitors, and mixed-DPI test cases. Added configuration keyboard/delete persistence cases to `docs/CONFIG_TEST_CASES.md`; runtime validation is pending.
+- Added an opt-in Dock keyboard navigation mode on `Ctrl+Shift+B`. It temporarily disables click-through, activates the Dock, shows a system-highlight focus outline, supports Left/Right/Home/End and Enter/Space, and exits with Escape while restoring the position-dependent click-through state. A failed global-hotkey registration is logged without preventing normal mouse operation.
+- Keyboard navigation is an initial accessibility step, not a complete accessibility implementation: screen-reader semantics, high-contrast verification, focus restoration to the previously active application, and runtime validation remain open. The Dock uses image controls, so this mode provides a separate visual focus indicator rather than native per-launcher tab stops.
+- Added `docs/DOCK_INTERACTION_TESTS.md` cases DCK-026 to DCK-032 for keyboard mode, focus movement, activation, Escape exit, layout rebuild, and hotkey conflict. Added configuration keyboard/delete persistence cases CFG-012 to CFG-016; runtime validation is pending.
 
 ## v9.0 implementation roadmap
 

@@ -176,3 +176,7 @@ This is an initial source-level audit of the v8.1 repository, not a completed ru
 
 - Dock runtime audit: `smooth_layout_adjustment` now guards empty or inconsistent node arrays before reading the final node. `PureCalculateAndPositionNodes` limits iteration to the available node-array length, tolerates stale order keys, and uses a safe minimum width for an empty Dock.
 - Before rebuilding launcher controls, transient hover/drag references and the keyboard focus frame are reset before old node controls are freed, preventing callbacks from retaining pointers to destroyed controls. Regression cases DCK-033 through DCK-035 document these scenarios.
+
+- Dock reorder now verifies that the visual node array and persisted launcher order have identical lengths and matching node keys before performing index-based moves; missing or stale nodes cause a logged, safe rejection.
+- `PureCalculateAndPositionNodes` now skips nil visual nodes, advances positions from the last valid node rather than dereferencing a potentially nil predecessor, and computes an explicit minimum width when no valid node is present.
+- Added Dock regression cases DCK-036 through DCK-040 for model/view mismatch, nil nodes, empty layout, and reorder rollback behavior. These remain manual Windows runtime tests; a failed rollback save can still leave the disk order requiring user-visible recovery, so it is explicitly covered rather than claimed solved.

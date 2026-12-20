@@ -150,7 +150,7 @@ begin
     Exit;
 
   ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
-    'img\\' + ExtractFileName(Key1);
+    'img\' + ExtractFileName(Key1);
   g_core.utils.CopyFileToFolder(Key1, ExtractFilePath(ParamStr(0)) + 'img');
   Hash := THashMD5.GetHashString(ExtractFileName(Key1));
   try
@@ -208,7 +208,7 @@ begin
       g_core.utils.CopyFileToFolder(Trim(imgEdit1.Text),
         ExtractFilePath(ParamStr(0)) + 'img');
       ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
-        'img\\' + Key1;
+        'img\' + Key1;
     end
     else
     begin
@@ -216,7 +216,7 @@ begin
         raise Exception.Create('文字图标内容不能为空。');
 
       ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
-        'img\\' + FormatDateTime('yyyymmddhhnnsszzz', Now) + '.png';
+        'img\' + FormatDateTime('yyyymmddhhnnsszzz', Now) + '.png';
       Utf8Text := UTF8Encode(Trim(text_edit.Text));
       AnsiPath := UTF8Encode(ImagePath);
       if ComboBox1.Text = '图标样式1' then

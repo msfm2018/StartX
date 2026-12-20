@@ -66,6 +66,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Save through a same-directory temporary file and atomic Windows file replacement; retain the previous file as `cfg.json.bak`.
 - Report configuration save failures to the user instead of silently swallowing the exception.
 - Added JSON-lines logging at `log/startx.log` for config migration/recovery, malformed entries, config saves, and startup-preference errors.
+- Replaced the silent exception handler in Dock node construction with a logged, propagated error; added warning logs for custom panel mouse-enter/leave failures. The logger itself deliberately suppresses its own I/O errors to avoid recursive failures.
 - Apply startup-registration changes immediately to both the registry and configuration file; roll back the registry state if persistence fails.
 
 ### Still pending in P1
@@ -97,7 +98,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Add atomic save, backup, and recovery behavior.
 - Fix the `web3d` field mapping.
 - Make startup registration opt-in and reversible.
-- Add structured logging; remove silent exception swallowing.
+- Extend structured logging across remaining subsystems and eliminate silent exception swallowing.
 
 ### P2 — Correct ownership and shutdown
 - Define ownership for custom controls and image objects.

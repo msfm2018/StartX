@@ -1328,6 +1328,11 @@ var
   SettingItem: TSettingItem;
   Node: _node;
 begin
+  // Destroy the owned side bar explicitly while its global reference and timer
+  // lifecycle are still under the main form's control.
+  if Assigned(bottomForm) then
+    FreeAndNil(bottomForm);
+
   // Stop external callbacks before releasing any controls they could reference.
   DragAcceptFiles(Handle, False);
   RemoveMouseHook();

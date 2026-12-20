@@ -492,7 +492,7 @@ begin
   set_json_value('config', 'autorun', g_core.json.Config.autorun);
   file_map := TDictionary<string, string>.Create;
 
-  for tmp_key in g_core.json.Settings.keys do
+  for tmp_key in g_core.json.Order do
   begin
 
     if g_core.json.Settings.TryGetValue(tmp_key, v) then

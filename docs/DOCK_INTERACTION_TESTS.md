@@ -77,6 +77,8 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-057 | Snap the Dock to the top and bottom edges on monitors with different DPI values. | Snap thresholds, visible strip height, and top/bottom offsets scale consistently with the active monitor. |
 | DCK-058 | Move the pointer across launcher nodes on a high-DPI monitor while magnification is enabled. | Magnification cap and horizontal correction offset scale with DPI; nodes return to their original scaled size after hover ends. |
 | DCK-059 | Trigger mouse-driven top/bottom snap and keyboard navigation after moving between monitors. | All positioning and focus geometry remain aligned to the active monitor's device-pixel scale. |
+| DCK-060 | Force `cfg.json` persistence to fail while adding a launcher by dropping a file onto the Dock. | The launcher model and JSON entry are rolled back; `log/startx.log` records `ERROR / dock.drop.persist`. |
+| DCK-061 | Force the dropped-launcher rollback itself to fail. | The original persistence error and rollback error are both recorded under `dock.drop.persist` and `dock.drop.rollback`; the user receives an actionable error. |
 
 ## Verification status
 

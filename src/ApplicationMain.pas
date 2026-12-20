@@ -513,7 +513,8 @@ end;
 
 procedure TForm1.node_mouse_leave(Sender: TObject);
 begin
-
+  if Sender = node_at_cursor then
+    node_at_cursor := nil;
   restore_state;
   RunOnce := true;
 end;
@@ -548,7 +549,20 @@ begin
   else
   begin
 
+    if not (Sender is _node) then
+      Exit;
     var Node := _node(Sender);
+    // Ignore events from controls that are no longer part of the active Dock.
+    var IsCurrentNode := False;
+    for var NodeIndex := 0 to Min(Length(g_core.nodes.Nodes), g_core.nodes.count) - 1 do
+      if g_core.nodes.Nodes[NodeIndex] = Node then
+      begin
+        IsCurrentNode := True;
+        Break;
+      end;
+    if not IsCurrentNode then
+      Exit;
+
     if hoverLabel then
     begin
 
@@ -589,9 +603,11 @@ begin
     else if g_core.json.Config.style = 'style-1' then
     begin
 
-      for I := 0 to g_core.nodes.count - 1 do
+      for I := 0 to Min(g_core.nodes.count, Length(g_core.nodes.Nodes)) - 1 do
       begin
         Current_node := g_core.nodes.Nodes[I];
+        if not Assigned(Current_node) then
+          Continue;
 
         a := Current_node.Left - ScreenToClient(lp).X + Current_node.Width div 2;
         b := Current_node.Top - ScreenToClient(lp).Y + Current_node.Height div 4;
@@ -1275,38 +1291,51 @@ var
   Delta: Integer;
   ExpDelta: Double;
   rate: Double;
+  LastNode: _node;
+  PreviousNode: _node;
+  HasCursorNode: Boolean;
 begin
   var tnodes := g_core.nodes.Nodes;
   var count := Min(g_core.nodes.count, Length(tnodes));
   var node_gap := g_core.nodes.node_gap;
 
-  // A timer tick can arrive while the Dock has no launchers or while its
-  // model and visual node array are being rebuilt.
-  if (count <= 0) or not Assigned(tnodes[count - 1]) then
+  // A partial rebuild may leave nil slots; find the last live node instead
+  // of assuming that the final model index always owns a visual control.
+  LastNode := nil;
+  HasCursorNode := False;
+  for j := 0 to count - 1 do
+  begin
+    if not Assigned(tnodes[j]) then
+      Continue;
+    LastNode := tnodes[j];
+    if tnodes[j] = node_at_cursor then
+      HasCursorNode := True;
+  end;
+
+  if not Assigned(LastNode) then
     Exit;
 
-  NewFormWidth := tnodes[count - 1].Left + tnodes[count - 1].Width + node_gap + exptend;
-    // 计算移动的增量
+  NewFormWidth := LastNode.Left + LastNode.Width + node_gap + exptend;
   Delta := NewFormWidth - Width;
 
-  if node_at_cursor <> nil then
+  if not HasCursorNode then
+    Exit;
+
+  // Exponential easing controls the strength of the dock width adjustment.
+  rate := 0.1;
+  ExpDelta := Delta * (1 - Exp(-rate));
+  SetBounds(Left - Round(ExpDelta) div 2, Top, Width + Round(ExpDelta), Height);
+
+  PreviousNode := nil;
+  for j := 0 to count - 1 do
   begin
-       // 调整 rate 的值以控制缓动效果的强度
-    rate := 0.1;  // 值越小，缓动越慢
-
-      // 使用指数函数计算 ExpDelta
-    ExpDelta := Delta * (1 - Exp(-rate));
-
-    SetBounds(Left - Round(ExpDelta) div 2, Top, Width + Round(ExpDelta), Height);
-
-    for j := 0 to count - 1 do
-    begin
-      var inner_node := tnodes[j];
-      if j = 0 then
-        inner_node.Left := +exptend
-      else
-        inner_node.Left := tnodes[j - 1].Left + tnodes[j - 1].Width + node_gap;
-    end;
+    if not Assigned(tnodes[j]) then
+      Continue;
+    if not Assigned(PreviousNode) then
+      tnodes[j].Left := exptend
+    else
+      tnodes[j].Left := PreviousNode.Left + PreviousNode.Width + node_gap;
+    PreviousNode := tnodes[j];
   end;
 end;
 

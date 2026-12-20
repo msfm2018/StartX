@@ -410,22 +410,29 @@ initialization
 
 finalization
   var Key: string;
+  var SettingItem: TSettingItem;
 
-  // 释放 TDictionary 中的 TImage 对象
+  // Release images owned by the cache.
   for Key in g_core.ImageCache.Keys do
     g_core.ImageCache[Key].Free;
-
-  // 释放 TDictionary 对象
   g_core.ImageCache.Free;
 
-  g_core.object_map.Free;
-
-  g_core.Free;
-  original_task_list.free;
-  task_list.free;
-
-  g_jsonobj.Free;
+  // Release any in-memory images still owned by launcher settings.
+  for Key in g_core.json.Settings.Keys do
+  begin
+    SettingItem := g_core.json.Settings[Key];
+    if Assigned(SettingItem.memory_image) then
+      SettingItem.memory_image.Free;
+  end;
   g_core.json.Settings.Free;
+
+  // TObjectDictionary owns the configuration form stored in object_map.
+  g_core.object_map.Free;
+  g_core.Free;
+
+  original_task_list.Free;
+  task_list.Free;
+  g_jsonobj.Free;
 
 end.
 

@@ -59,7 +59,7 @@ type
     nodes: t_node_container;
     ImageCache: TDictionary<string, timage>;  // New cache dictionary
   private
-    object_map: TDictionary<string, TObject>;
+    object_map: TObjectDictionary<string, TObject>;
   public
     function find_object_by_name(const Name_: string): TObject;
   end;
@@ -397,7 +397,7 @@ initialization
     end;
   end;
 
-  g_core.object_map := TDictionary<string, TObject>.Create;
+  g_core.object_map := TObjectDictionary<string, TObject>.Create([doOwnsValues]);
   g_core.object_map.AddOrSetValue('cfgForm', TCfgForm.Create(nil));
 
   // Startup registration is controlled by the user's explicit preference.

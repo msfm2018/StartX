@@ -711,10 +711,6 @@ begin
   end;
 end;
 
-procedure global_hook(hwnd: hwnd; uMsg, idEvent: UINT; dwTime: DWORD); stdcall;
-begin
-end;
-
 procedure TForm1.show_side_form();
 begin
   if bottomForm <> nil then
@@ -847,22 +843,22 @@ begin
 
   hwndMonitor := Handle;
   hMouseHook := SetWindowsHookEx(WH_MOUSE_LL, @LowLevelMouseProc, 0, 0);
+  if hMouseHook = 0 then
+    LogMessage('WARN', 'hook.mouse', 'SetWindowsHookEx failed: ' + SysErrorMessage(GetLastError));
 
   finish_layout := true;
-    //   监控 窗口创建   焦点
-  SetCBTHook(Handle);
+  // Monitor window creation/focus through the native helper DLL.
+  if not SetCBTHook(Handle) then
+    LogMessage('WARN', 'hook.cbt', 'SetCBTHook reported failure');
 
   var processId: DWORD;
-    //监控 窗口发生变化
   GetWindowThreadProcessId(hwndMonitor, processId);
   heventHook := SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, 0, @WinEventProc, processId, 0, WINEVENT_OUTOFCONTEXT);
+  if heventHook = 0 then
+    LogMessage('WARN', 'hook.winevent', 'SetWinEventHook failed: ' + SysErrorMessage(GetLastError));
+
   SetWindowCornerPreference(Handle);
-
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-
-//  dllmaincpp();
-
-  SetTimer(Handle, 1101, 2000, @global_hook);
 
   adjust_node_layout(Screen.WorkAreaHeight);
 
@@ -952,17 +948,16 @@ end;
 
 procedure RemoveMouseHook;
 begin
-  KillTimer(form1.Handle, 20);
-
   if hMouseHook <> 0 then
   begin
-    UnhookWindowsHookEx(hMouseHook);
+    if not UnhookWindowsHookEx(hMouseHook) then
+      LogMessage('WARN', 'hook.mouse', 'UnhookWindowsHookEx failed: ' + SysErrorMessage(GetLastError));
     hMouseHook := 0;
   end;
   if heventHook <> 0 then
   begin
-
-    UnhookWinEvent(heventHook);
+    if not UnhookWinEvent(heventHook) then
+      LogMessage('WARN', 'hook.winevent', 'UnhookWinEvent failed: ' + SysErrorMessage(GetLastError));
     heventHook := 0;
   end;
 

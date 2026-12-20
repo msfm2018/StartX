@@ -24,6 +24,7 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-016 | Drag on an empty Dock background. | The Dock window moves; launcher-item dragging is reserved for reordering. |
 | DCK-017 | Place StartX on a secondary monitor whose desktop coordinates are negative. | Horizontal centering and top/bottom snapping use that monitor's work area, not the primary monitor. |
 | DCK-018 | Move StartX between monitors with different scaling factors. | Node sizes are rebuilt using the new DPI and remain inside the selected monitor's work area. |
+| DCK-019 | Start StartX with a legacy configuration that does not contain the built-in `startx` entry. | The built-in Start item is registered before node construction; the model count, node-array length, and visible entries match. |
 
 ## Verification status
 

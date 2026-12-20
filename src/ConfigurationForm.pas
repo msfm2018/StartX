@@ -303,17 +303,32 @@ begin
 end;
 
 procedure TCfgForm.CheckBoxAutoRunClick(Sender: TObject);
+var
+  PreviousEnabled: Boolean;
+  RollbackError: string;
 begin
+  PreviousEnabled := g_core.utils.is_auto_run_enabled;
   try
     g_core.utils.set_auto_run(CheckBoxAutoRun.Checked);
     g_core.json.Config.autorun := LowerCase(BoolToStr(CheckBoxAutoRun.Checked, True));
     set_json_value('config', 'autorun', g_core.json.Config.autorun);
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
   except
     on E: Exception do
     begin
-      MessageDlg('无法更新开机启动设置。' + sLineBreak + E.Message,
-        mtError, [mbOK], 0);
-      CheckBoxAutoRun.Checked := g_core.utils.is_auto_run_enabled;
+      RollbackError := '';
+      try
+        g_core.utils.set_auto_run(PreviousEnabled);
+      except
+        on RollbackException: Exception do
+          RollbackError := sLineBreak + '恢复原开机启动状态也失败：' + RollbackException.Message;
+      end;
+
+      g_core.json.Config.autorun := LowerCase(BoolToStr(PreviousEnabled, True));
+      set_json_value('config', 'autorun', g_core.json.Config.autorun);
+      CheckBoxAutoRun.Checked := PreviousEnabled;
+      MessageDlg('无法保存开机启动设置。' + sLineBreak + E.Message +
+        RollbackError, mtError, [mbOK], 0);
     end;
   end;
 end;

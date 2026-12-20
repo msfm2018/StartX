@@ -92,6 +92,14 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Removed the unused `global_hook` timer (1101) and the incorrect `KillTimer` call for timer 20. Mouse/WinEvent hook installation and removal failures are now logged. The native `Project7.dll` CBT hook has no confirmed unhook export in the Pascal interface; process-exit cleanup still requires Windows/native-DLL verification.
 - Added `docs/CONTROL_LIFECYCLE_TESTS.md` with repeat-show, destroy/recreate, image ownership, and timer teardown test cases. Runtime verification remains pending on Windows.
 
+## P3 implementation progress
+
+- Added an explicit launcher-order list alongside the lookup dictionary. JSON load preserves entry order; add/remove, Dock layout, settings list, and shutdown serialization now use that order instead of relying on dictionary enumeration.
+- Assigned each Dock node its configuration key and removed an unsafe rebuild path that looked up an unset key and could free an uninitialized/stale memory-stream pointer.
+- Corrected launch behavior: an existing target window is brought forward without also launching another process; unavailable targets are launched. Repeated clicks are no longer blocked by a stale last-click name.
+- Added a system drag threshold and mouse-up state reset so small pointer jitter remains a click while deliberate dragging can still move the Dock.
+- Added `docs/DOCK_INTERACTION_TESTS.md`. Drag/drop reordering and richer editing workflows remain to be implemented; runtime validation is pending.
+
 ## v9.0 implementation roadmap
 
 ### P0 — Establish a safe baseline

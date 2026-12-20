@@ -962,6 +962,7 @@ end;
 procedure TForm1.FormDestroy(Sender: TObject);
 var
   SettingsObj: TJSONObject;
+  SettingItem: TSettingItem;
 begin
 
 
@@ -973,14 +974,13 @@ begin
   if SettingsObj = nil then
     Exit;
 
-  for var KeyValuePair in g_core.json.Settings do
+  for var Key in g_core.json.Order do
   begin
-    if (SettingsObj.GetValue(KeyValuePair.key) = nil) then
+    if SettingsObj.GetValue(Key) = nil then
     begin
-      if (KeyValuePair.Value.Is_path_valid) then
-        add_or_update(SettingsObj, KeyValuePair.key, KeyValuePair.Value.image_file_name, KeyValuePair.Value.FilePath, KeyValuePair.Value._tip);
+      if g_core.json.Settings.TryGetValue(Key, SettingItem) and SettingItem.Is_path_valid then
+        add_or_update(SettingsObj, Key, SettingItem.image_file_name, SettingItem.FilePath, SettingItem._tip);
     end;
-
   end;
 
   if g_core.nodes.Nodes <> nil then

@@ -499,7 +499,7 @@ begin
       end;
 
       if NodeCount > 0 then
-        Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend
+        Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + ScaleMetric(exptend)
       else
         Self.Width := NodeGap + (2 * ScaleMetric(exptend));
 
@@ -1092,7 +1092,7 @@ begin
     CalculateAndPositionNodes();
     Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
 
-    if Top < WorkArea.Top + top_snap_distance then
+    if Top < WorkArea.Top + ScaleMetric(top_snap_distance) then
     begin
       g_core.utils.SetClickThrough(Form1, True);
       Top := WorkArea.Top - (Height - ScaleMetric(visible_height)) + ScaleMetric(50);
@@ -1164,7 +1164,7 @@ var
 begin
 
   NodeSize := g_core.nodes.node_size;
-  NodeGap := g_core.nodes.node_gap;
+  NodeGap := ScaleMetric(g_core.nodes.node_gap);
   kys := g_core.json.Settings;
   keys := g_core.json.Order.ToArray;
   NodeCount := Min(Length(keys), Length(g_core.nodes.Nodes));
@@ -1218,7 +1218,7 @@ begin
   if HasPositionedNode then
     Self.Width := NextLeft + ScaleMetric(exptend)
   else
-    Self.Width := NodeGap + (2 * exptend);
+    Self.Width := NodeGap + (2 * ScaleMetric(exptend));
 
   UpdateKeyboardFocus;
 end;
@@ -1242,9 +1242,9 @@ begin
     PureCalculateAndPositionNodes();
     Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
 
-    if Top < WorkArea.Top + top_snap_distance then
+    if Top < WorkArea.Top + ScaleMetric(top_snap_distance) then
     begin
-      Top := WorkArea.Top - (Height - visible_height) + 50;
+      Top := WorkArea.Top - (Height - ScaleMetric(visible_height)) + ScaleMetric(50);
       Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
       restore_state();
       FormPosition := [fpTop];
@@ -1398,7 +1398,7 @@ begin
   //  Node.SetBounds(Node.center_point.x - NewWidth div 2, Node.center_point.y - NewHeight div 2, NewWidth, NewHeight);
 
 
-  if top < top_snap_distance + 100 then
+  if top < ScaleMetric(top_snap_distance + 100) then
   begin
 
     Node.Width := NewWidth; // Floor(Node.original_size.cx * 1 );

@@ -183,3 +183,5 @@ This is an initial source-level audit of the v8.1 repository, not a completed ru
 
 - Side-bar teardown is now explicit in the main Dock `FormDestroy`: the owned `TbottomForm` instance is destroyed before the main form releases its remaining controls. The side-bar destructor marks the instance as destroying, stops timer 10, clears the global `bottomForm` reference when it owns it, and clears the non-owning panel list.
 - The side-bar timer callback now validates the global instance, destruction state, and handle allocation before calling the snap routine. Added BAR-005 through BAR-007; these are static-reviewed but still require Windows runtime execution.
+
+- `add_json` now treats `TSettingItem.memory_image` as settings-owned: replacing an existing record releases the prior memory-backed stream only after the new record is stored, and skips release when the exact stream pointer is reused. Added MEM-001 through MEM-004 to cover replacement, file-backed conversion, pointer reuse, and first insertion.

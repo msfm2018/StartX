@@ -22,6 +22,9 @@ type
 
   private
     node_at_cursor: _node;
+    FPressedNodeKey: string;
+    FDragStartPoint: TPoint;
+    FDragMoved: Boolean;
 
     gdraw_text: string;
     procedure node_click(Sender: TObject);
@@ -52,8 +55,8 @@ type
     procedure AdjustNodeSize(Node: _node; Rate: Double);
 
   public
-    procedure node_rebuilder(screenHeight: integer);
-    procedure adjust_node_layout(screenHeight: integer);
+    procedure node_rebuilder;
+    procedure adjust_node_layout;
 
     procedure nodeimgload;
     procedure show_side_form;
@@ -88,6 +91,21 @@ implementation
 const
   kGetPreferredBrightnessRegKey = 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize';
   kGetPreferredBrightnessRegValue = 'AppsUseLightTheme';
+
+function GetWindowWorkArea(const WindowHandle: HWND): TRect;
+var
+  Monitor: HMONITOR;
+  MonitorInfo: TMonitorInfo;
+begin
+  Monitor := MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
+  ZeroMemory(@MonitorInfo, SizeOf(MonitorInfo));
+  MonitorInfo.cbSize := SizeOf(MonitorInfo);
+
+  if (Monitor <> 0) and GetMonitorInfo(Monitor, @MonitorInfo) then
+    Exit(MonitorInfo.rcWork);
+
+  Result := Rect(0, 0, Screen.Width, Screen.Height);
+end;
 
 procedure UpdateTheme(hWnd: hWnd);
 var
@@ -341,14 +359,17 @@ begin
 
   if EventDef.isLeftClick then
   begin
-    if (Abs(X - EventDef.X) >= GetSystemMetrics(SM_CXDRAG)) or
-      (Abs(Y - EventDef.Y) >= GetSystemMetrics(SM_CYDRAG)) then
+    if not FDragMoved then
     begin
-      EventDef.X := X;
-      EventDef.Y := Y;
-      move_windows(Handle);
-      EventDef.isLeftClick := False;
+      GetCursorPos(lp);
+      if (Abs(lp.X - FDragStartPoint.X) >= GetSystemMetrics(SM_CXDRAG)) or
+        (Abs(lp.Y - FDragStartPoint.Y) >= GetSystemMetrics(SM_CYDRAG)) then
+        FDragMoved := True;
     end;
+
+    // Dragging a launcher reorders items; move the Dock itself from its empty background.
+    if FDragMoved then
+      Exit;
   end
   else
   begin
@@ -455,6 +476,9 @@ begin
     Exit;
   if Button = mbLeft then
   begin
+    FPressedNodeKey := _node(Sender).key;
+    FDragMoved := False;
+    GetCursorPos(FDragStartPoint);
     EventDef.isLeftClick := True;
     EventDef.Y := Y;
     EventDef.X := X;
@@ -462,9 +486,78 @@ begin
 end;
 
 procedure TForm1.Node_Mouse_Up(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  CursorPosition: TPoint;
+  TargetCenter: TPoint;
+  SourceIndex, TargetIndex, I: Integer;
+  MovedNode: _node;
 begin
-  if Button = mbLeft then
-    EventDef.isLeftClick := False;
+  if Button <> mbLeft then
+    Exit;
+
+  EventDef.isLeftClick := False;
+  if not FDragMoved then
+  begin
+    FPressedNodeKey := '';
+    Exit;
+  end;
+
+  // Keep FDragMoved set until OnClick can suppress the launch.
+  GetCursorPos(CursorPosition);
+  SourceIndex := g_core.json.Order.IndexOf(FPressedNodeKey);
+  TargetIndex := -1;
+
+  for I := 0 to Length(g_core.nodes.Nodes) - 1 do
+  begin
+    if not Assigned(g_core.nodes.Nodes[I]) then
+      Continue;
+    TargetCenter := g_core.nodes.Nodes[I].ClientToScreen(
+      Point(g_core.nodes.Nodes[I].Width div 2, g_core.nodes.Nodes[I].Height div 2));
+    if CursorPosition.X >= TargetCenter.X then
+      TargetIndex := I;
+  end;
+
+  if (SourceIndex >= 0) and (TargetIndex >= 0) and
+    (TargetIndex < g_core.json.Order.Count) and (SourceIndex <> TargetIndex) then
+  begin
+    try
+      g_core.json.Order.Move(SourceIndex, TargetIndex);
+      ReorderSettingsJSON(g_core.json.Order);
+      SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+
+      // Keep existing image controls alive while matching their array order to the model.
+      MovedNode := g_core.nodes.Nodes[SourceIndex];
+      if SourceIndex < TargetIndex then
+        for I := SourceIndex to TargetIndex - 1 do
+          g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I + 1]
+      else
+        for I := SourceIndex downto TargetIndex + 1 do
+          g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I - 1];
+      g_core.nodes.Nodes[TargetIndex] := MovedNode;
+
+      for I := 0 to Length(g_core.nodes.Nodes) - 1 do
+      begin
+        g_core.nodes.Nodes[I].key := g_core.json.Order[I];
+        g_core.nodes.Nodes[I].id := I;
+      end;
+      PureCalculateAndPositionNodes();
+    except
+      on E: Exception do
+      begin
+        if g_core.json.Order.IndexOf(FPressedNodeKey) <> SourceIndex then
+          g_core.json.Order.Move(g_core.json.Order.IndexOf(FPressedNodeKey), SourceIndex);
+        try
+          ReorderSettingsJSON(g_core.json.Order);
+        except
+          on RestoreException: Exception do
+            LogMessage('ERROR', 'dock.reorder.rollback', RestoreException.Message);
+        end;
+        LogMessage('ERROR', 'dock.reorder', E.Message);
+        MessageDlg('无法保存启动项顺序。' + sLineBreak + E.Message,
+          mtError, [mbOK], 0);
+      end;
+    end;
+  end;
 end;
 
 procedure TForm1.FormMouseLeave(Sender: TObject);
@@ -479,6 +572,12 @@ procedure TForm1.node_click(Sender: TObject);
 var
   Node: _node;
 begin
+  if FDragMoved then
+  begin
+    FDragMoved := False;
+    FPressedNodeKey := '';
+    Exit;
+  end;
   Node := _node(Sender);
   if Node.file_path = '' then
   begin
@@ -520,7 +619,7 @@ procedure TForm1.wndproc(var Msg: tmessage);
 var
   lp: TPoint;
   reducedRect: TRect;
-var
+  WorkArea: TRect;
   DpiX: UINT;
   screenHeight: Integer;
 begin
@@ -531,7 +630,8 @@ begin
 
         lp := g_mousepos;
 
-        screenHeight := Screen.WorkAreaHeight;
+        WorkArea := GetWindowWorkArea(Handle);
+        screenHeight := WorkArea.Bottom;
 
         reducedRect := Rect(form1.BoundsRect.Left, form1.BoundsRect.Top, form1.BoundsRect.Right, form1.BoundsRect.Bottom - 64);
 
@@ -633,7 +733,7 @@ begin
           // 计算缩放比例
         ScaleFactor := DpiX / 96.0;
 
-        node_rebuilder(Screen.WorkAreaHeight);
+        node_rebuilder;
         show_side_form();
       end;
     WM_MOUSEWHEEL:
@@ -648,54 +748,48 @@ begin
   end;
 end;
 
-procedure TForm1.node_rebuilder(screenHeight: integer);
+procedure TForm1.node_rebuilder;
+var
+  WorkArea: TRect;
 begin
-  if finish_layout then
-  begin
-    try
-      finish_layout := false;
-      if hoverLabel then
-      begin
-        hoverLabel := false;
-        label1.Visible := false;
-      end;
-      // 计算和定位节点
-      form1.CalculateAndPositionNodes();
+  if not finish_layout then
+    Exit;
 
-      // 窗体水平居中屏幕
-      form1.Left := Screen.Width div 2 - form1.Width div 2;
-
-      //顶部
-      if form1.Top < top_snap_distance then
-      begin
-
-          g_core.utils.SetClickThrough(Form1,true) ;
-        form1.Top := -(form1.Height - visible_height) + 50;
-
-        form1.Left := Screen.Width div 2 - form1.Width div 2;
-        restore_state();
-        FormPosition := [fpTop];
-        g_core.utils.SetTaskbarAutoHide(false);
-      end
-      //底部
-      else if form1.top + form1.height > screenHeight then
-      begin
-        g_core.utils.SetTaskbarAutoHide(true);
-        form1.Top := screenHeight - form1.Height + 130;
-        form1.Left := Screen.Width div 2 - form1.Width div 2;
-        FormPosition := [fpBottom]; // 设置位置为底部
-      end
-        //中间
-      else
-      begin
-        FormPosition := [];
-
-        g_core.utils.SetTaskbarAutoHide(false);              //隐藏任务栏
-      end;
-    finally
-      finish_layout := true;
+  WorkArea := GetWindowWorkArea(Handle);
+  try
+    finish_layout := False;
+    if hoverLabel then
+    begin
+      hoverLabel := False;
+      label1.Visible := False;
     end;
 
+    CalculateAndPositionNodes();
+    Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+
+    if Top < WorkArea.Top + top_snap_distance then
+    begin
+      g_core.utils.SetClickThrough(Form1, True);
+      Top := WorkArea.Top - (Height - visible_height) + 50;
+      Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+      restore_state();
+      FormPosition := [fpTop];
+      g_core.utils.SetTaskbarAutoHide(False);
+    end
+    else if Top + Height > WorkArea.Bottom then
+    begin
+      g_core.utils.SetTaskbarAutoHide(True);
+      Top := WorkArea.Bottom - Height + 130;
+      Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+      FormPosition := [fpBottom];
+    end
+    else
+    begin
+      FormPosition := [];
+      g_core.utils.SetTaskbarAutoHide(False);
+    end;
+  finally
+    finish_layout := True;
   end;
 end;
 
@@ -781,54 +875,50 @@ begin
 
 end;
 
-procedure TForm1.adjust_node_layout(screenHeight: integer);
+procedure TForm1.adjust_node_layout;
+var
+  WorkArea: TRect;
 begin
-  if finish_layout then
-  begin
-    try
-      finish_layout := false;
-      if hoverLabel then
-      begin
-        hoverLabel := false;
-        label1.Visible := false;
-      end;
-      // 计算和定位节点
-      form1.PureCalculateAndPositionNodes();
+  if not finish_layout then
+    Exit;
 
-      // 窗体水平居中屏幕
-      form1.Left := Screen.Width div 2 - form1.Width div 2;
-
-      //顶部
-      if form1.Top < top_snap_distance then
-      begin
-        form1.Top := -(form1.Height - visible_height) + 50;
-
-        form1.Left := Screen.Width div 2 - form1.Width div 2;
-        restore_state();
-        FormPosition := [fpTop];
-        g_core.utils.SetTaskbarAutoHide(false);
-      end
-      //底部
-      else if form1.top + form1.height > screenHeight then
-      begin
-        g_core.utils.SetTaskbarAutoHide(true);
-        form1.Top := screenHeight - form1.Height + 130;
-        form1.Left := Screen.Width div 2 - form1.Width div 2;
-        FormPosition := [fpBottom]; // 设置位置为底部
-      end
-        //中间
-      else
-      begin
-        FormPosition := [];
-
-        g_core.utils.SetTaskbarAutoHide(false);              //隐藏任务栏
-      end;
-    finally
-      finish_layout := true;
+  WorkArea := GetWindowWorkArea(Handle);
+  try
+    finish_layout := False;
+    if hoverLabel then
+    begin
+      hoverLabel := False;
+      label1.Visible := False;
     end;
 
+    PureCalculateAndPositionNodes();
+    Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+
+    if Top < WorkArea.Top + top_snap_distance then
+    begin
+      Top := WorkArea.Top - (Height - visible_height) + 50;
+      Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+      restore_state();
+      FormPosition := [fpTop];
+      g_core.utils.SetTaskbarAutoHide(False);
+    end
+    else if Top + Height > WorkArea.Bottom then
+    begin
+      g_core.utils.SetTaskbarAutoHide(True);
+      Top := WorkArea.Bottom - Height + 130;
+      Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+      FormPosition := [fpBottom];
+    end
+    else
+    begin
+      FormPosition := [];
+      g_core.utils.SetTaskbarAutoHide(False);
+    end;
+  finally
+    finish_layout := True;
   end;
 end;
+
 
 procedure TForm1.FormShow(Sender: TObject);
 begin
@@ -866,7 +956,7 @@ begin
   SetWindowCornerPreference(Handle);
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-  adjust_node_layout(Screen.WorkAreaHeight);
+  adjust_node_layout;
 
 end;
 
@@ -1053,10 +1143,9 @@ begin
   g_core.nodes.is_configuring := False;
 
   CalculateAndPositionNodes();
-  var PrimaryMonitorHeight := Screen.monitors[0].height;
-
-  if Form1.top > PrimaryMonitorHeight then
-    Form1.top := 0;
+  var WorkArea := GetWindowWorkArea(Handle);
+  if Form1.Top > WorkArea.Bottom then
+    Form1.Top := WorkArea.Top;
 
   restore_state();
 

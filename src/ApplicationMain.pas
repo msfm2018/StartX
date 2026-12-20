@@ -36,6 +36,7 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure ToggleKeyboardMode;
     procedure UpdateKeyboardFocus;
+    function ScaleMetric(const Value: Integer): Integer;
 
   private
     main_background: timage;
@@ -135,6 +136,11 @@ begin
     if Result = 0 then
       Result := 96;
   end;
+end;
+
+function TForm1.ScaleMetric(const Value: Integer): Integer;
+begin
+  Result := Round(Value * ScaleFactor);
 end;
 
 procedure UpdateTheme(hWnd: hWnd);
@@ -362,7 +368,7 @@ var
 begin
 
   NodeSize := g_core.nodes.node_size;
-  NodeGap := g_core.nodes.node_gap;
+  NodeGap := ScaleMetric(g_core.nodes.node_gap);
   kys := g_core.json.Settings;
   keys := g_core.json.Order.ToArray;
   NodeCount := Length(keys);
@@ -422,7 +428,7 @@ begin
         Node.Height := Round(NodeSize * ScaleFactor);
 
         if I = 0 then
-          Node.Left := NodeGap + exptend
+          Node.Left := NodeGap + ScaleMetric(exptend)
         else
           Node.Left := g_core.nodes.Nodes[I - 1].Left + NodeGap + Node.Width;
 
@@ -495,7 +501,7 @@ begin
       if NodeCount > 0 then
         Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend
       else
-        Self.Width := NodeGap + (2 * exptend);
+        Self.Width := NodeGap + (2 * ScaleMetric(exptend));
 
       UpdateKeyboardFocus;
     except
@@ -642,7 +648,7 @@ begin
         NewWidth := Round(Current_node.original_size.cx * 2 * rate);
         NewHeight := Round(Current_node.original_size.cy * 2 * rate);
 
-        var maxValue: Integer := 128;
+        var maxValue: Integer := ScaleMetric(128);
 
         NewWidth := Min(NewWidth, maxValue);
         NewHeight := Min(NewHeight, maxValue);
@@ -650,12 +656,12 @@ begin
         Current_node.center_point.x := Current_node.Left + Current_node.Width div 2;
         Current_node.center_point.y := Current_node.Top + Current_node.Height div 2;
 
-        if top < top_snap_distance + 100 then
+        if top < ScaleMetric(top_snap_distance + 100) then
         begin
 
           Current_node.Width := Floor(Current_node.original_size.cx * 2 * rate);
           Current_node.height := Floor(Current_node.original_size.cx * 2 * rate);
-          Current_node.Left := Current_node.Left - Floor((Current_node.Width - Current_node.original_size.cx) * rate) - 6;
+          Current_node.Left := Current_node.Left - Floor((Current_node.Width - Current_node.original_size.cx) * rate) - ScaleMetric(6);
         end
         else
         begin
@@ -939,13 +945,13 @@ begin
           else if fpTop in FormPosition then
           begin
               g_core.utils.SetClickThrough(Form1,true) ;
-            if form1.Top < WorkArea.Top + top_snap_distance then
-              form1.Top := WorkArea.Top - 56;
+            if form1.Top < WorkArea.Top + ScaleMetric(top_snap_distance) then
+              form1.Top := WorkArea.Top - ScaleMetric(56);
           end
           else if fpBottom in FormPosition then
           begin
 
-            form1.Top := WorkArea.Bottom - form1.Height + 80;
+            form1.Top := WorkArea.Bottom - form1.Height + ScaleMetric(80);
           end;
         end;
 
@@ -1089,7 +1095,7 @@ begin
     if Top < WorkArea.Top + top_snap_distance then
     begin
       g_core.utils.SetClickThrough(Form1, True);
-      Top := WorkArea.Top - (Height - visible_height) + 50;
+      Top := WorkArea.Top - (Height - ScaleMetric(visible_height)) + ScaleMetric(50);
       Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
       restore_state();
       FormPosition := [fpTop];
@@ -1098,7 +1104,7 @@ begin
     else if Top + Height > WorkArea.Bottom then
     begin
       g_core.utils.SetTaskbarAutoHide(True);
-      Top := WorkArea.Bottom - Height + 130;
+      Top := WorkArea.Bottom - Height + ScaleMetric(130);
       Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
       FormPosition := [fpBottom];
     end
@@ -1173,7 +1179,7 @@ begin
   Self.Height := ActualNodeHeight + Round(ActualNodeHeight / 2) +
     MaxHeightIncrease + LabelHeight + 5;
   ClientCenterY := Round((Self.ClientHeight - ActualNodeHeight)) div 2;
-  NextLeft := NodeGap + exptend;
+  NextLeft := NodeGap + ScaleMetric(exptend);
   HasPositionedNode := False;
   for I := 0 to NodeCount - 1 do
   begin
@@ -1210,7 +1216,7 @@ begin
   end;
 
   if HasPositionedNode then
-    Self.Width := NextLeft + exptend
+    Self.Width := NextLeft + ScaleMetric(exptend)
   else
     Self.Width := NodeGap + (2 * exptend);
 
@@ -1333,7 +1339,7 @@ var
 begin
   var tnodes := g_core.nodes.Nodes;
   var count := Min(g_core.nodes.count, Length(tnodes));
-  var node_gap := g_core.nodes.node_gap;
+  var node_gap := ScaleMetric(g_core.nodes.node_gap);
 
   // A partial rebuild may leave nil slots; find the last live node instead
   // of assuming that the final model index always owns a visual control.
@@ -1351,7 +1357,7 @@ begin
   if not Assigned(LastNode) then
     Exit;
 
-  NewFormWidth := LastNode.Left + LastNode.Width + node_gap + exptend;
+  NewFormWidth := LastNode.Left + LastNode.Width + node_gap + ScaleMetric(exptend);
   Delta := NewFormWidth - Width;
 
   if not HasCursorNode then
@@ -1368,7 +1374,7 @@ begin
     if not Assigned(tnodes[j]) then
       Continue;
     if not Assigned(PreviousNode) then
-      tnodes[j].Left := exptend
+      tnodes[j].Left := ScaleMetric(exptend)
     else
       tnodes[j].Left := PreviousNode.Left + PreviousNode.Width + node_gap;
     PreviousNode := tnodes[j];
@@ -1397,7 +1403,7 @@ begin
 
     Node.Width := NewWidth; // Floor(Node.original_size.cx * 1 );
     Node.height := NewHeight; // Floor(Node.original_size.cx * 1 );
-    Node.Left := Node.Left - Floor((Node.Width - Node.original_size.cx) * Rate) - 6; //:= Node.Left ;
+    Node.Left := Node.Left - Floor((Node.Width - Node.original_size.cx) * Rate) - ScaleMetric(6); //:= Node.Left ;
 
   end
   else

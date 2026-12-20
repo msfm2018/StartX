@@ -89,6 +89,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - `TImgPanel` releases its back buffer once; mouse-enter/leave exceptions are logged.
 - `TbottomForm` creates side action panels once per form instance, clears the non-owning panel list on destruction, and stops its timer during teardown. Individual panel creation failures are logged and skipped.
 - The core object map is now a value-owning `TObjectDictionary`; core finalization releases settings streams before freeing the core object. `TCfgForm` releases its temporary file map and optional close button on both close and destruction paths.
+- Removed the unused `global_hook` timer (1101) and the incorrect `KillTimer` call for timer 20. Mouse/WinEvent hook installation and removal failures are now logged. The native `Project7.dll` CBT hook has no confirmed unhook export in the Pascal interface; process-exit cleanup still requires Windows/native-DLL verification.
 - Added `docs/CONTROL_LIFECYCLE_TESTS.md` with repeat-show, destroy/recreate, image ownership, and timer teardown test cases. Runtime verification remains pending on Windows.
 
 ## v9.0 implementation roadmap
@@ -112,7 +113,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Define ownership for custom controls and image objects.
 - Fix image setter/destructor semantics in `TImgButton`.
 - Define ownership of forms and cached images.
-- Centralize hook/timer registration and guaranteed teardown.
+- Centralize hook/timer registration and guaranteed teardown; verify the native CBT hook's unregistration contract.
 - Make repeated show/hide/close operations idempotent.
 
 ### P3 — Modern Dock interaction

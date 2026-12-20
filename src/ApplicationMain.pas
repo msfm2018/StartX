@@ -753,9 +753,18 @@ begin
 
           if AddedCount > 0 then
           begin
-            CalculateAndPositionNodes();
-            adjust_node_layout;
-            LogMessage('INFO', 'dock.drop', Format('Added %d launcher item(s)', [AddedCount]));
+            try
+              CalculateAndPositionNodes();
+              adjust_node_layout;
+              LogMessage('INFO', 'dock.drop', Format('Added %d launcher item(s)', [AddedCount]));
+            except
+              on E: Exception do
+              begin
+                LogMessage('ERROR', 'dock.drop.layout', E.Message);
+                MessageDlg('启动项已保存，但 Dock 刷新失败。请重新启动 StartX。' +
+                  sLineBreak + E.Message, mtWarning, [mbOK], 0);
+              end;
+            end;
           end;
         finally
           DragFinish(DropHandle);
@@ -1193,7 +1202,10 @@ begin
     not (FileExists(FilePath) or DirectoryExists(FilePath) or
       (LowerCase(Copy(FilePath, 1, 7)) = 'http://') or
       (LowerCase(Copy(FilePath, 1, 8)) = 'https://')) then
+  begin
+    LogMessage('WARN', 'dock.drop', 'Ignored unsupported or missing target: ' + FilePath);
     Exit;
+  end;
 
   for ExistingKey in g_core.json.Order do
     if g_core.json.Settings.TryGetValue(ExistingKey, ExistingItem) and

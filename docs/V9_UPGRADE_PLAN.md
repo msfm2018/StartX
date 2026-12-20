@@ -55,6 +55,30 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 5. Window style manipulation and shell launching need checked return values and pointer-size-safe APIs.
 6. Accessibility, keyboard navigation, focus behavior, and reduced-animation behavior are not yet systematically addressed.
 
+## P1 implementation progress
+
+### Completed in the current development branch
+
+- Fixed the `web3d` / `debug` field mapping in `core/u_json.pas`.
+- Added defaults for missing configuration sections and legacy keys while retaining the existing `cfg.json` field names and value formats.
+- Parse each launcher entry independently; malformed entries are skipped without aborting the remaining entries.
+- Recover a malformed JSON file by preserving it as a timestamped `.corrupt-*.bak` file and starting from a default configuration. If the backup cannot be created, startup reports the failure rather than overwriting the original.
+- Save through a same-directory temporary file and atomic Windows file replacement; retain the previous file as `cfg.json.bak`.
+- Report configuration save failures to the user instead of silently swallowing the exception.
+
+### Still pending in P1
+
+- Add schema versioning and explicit migrations.
+- Add a user-facing, reversible startup-registration setting. The existing unconditional registry write in `core/core.pas` has not yet been changed.
+- Add structured logging and remove remaining silent exception handlers outside the configuration save path.
+- Complete Delphi compiler validation and Windows runtime tests.
+
+### Current static validation
+
+- Reviewed the repository's tracked `bin/cfg.json` legacy sample: four launcher entries and ten config fields; the current parser retains those legacy keys and reads `web3d` independently from `debug`.
+- Checked the changed source files on `v9.0-dev` after committing.
+- These checks are source/static checks only. No Delphi build or Windows GUI/runtime test has been run in this environment.
+
 ## v9.0 implementation roadmap
 
 ### P0 — Establish a safe baseline

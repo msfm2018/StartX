@@ -42,3 +42,12 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.
+
+
+## Dock node-array consistency and empty-state regression tests
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| DCK-033 | Remove all launchers or trigger a layout timer tick while the node array is empty. | Smooth layout exits safely; no access to index -1 and no exception. |
+| DCK-034 | Trigger pure layout while the ordered settings list and visual node array temporarily have different lengths. | Layout processes only the available node range and does not index beyond the array. Missing settings keys are skipped safely. |
+| DCK-035 | Rebuild Dock nodes while a launcher is hovered or being dragged. | Hover, pressed-key, drag, and keyboard-focus references are cleared before old node controls are freed; no stale node pointer is reused. |

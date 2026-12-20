@@ -384,6 +384,16 @@ initialization
 
   parse_json(g_jsonobj, g_core.json);
 
+  // Apply only the preference explicitly stored in the user's configuration.
+  // Legacy installations default to disabled instead of silently re-registering.
+  try
+    g_core.utils.set_auto_run(SameText(g_core.json.Config.autorun, 'true'));
+  except
+    on E: Exception do
+      MessageBox(0, PChar('Unable to update the startup preference: ' + E.Message),
+        'StartX', MB_OK or MB_ICONWARNING);
+  end;
+
   g_core.object_map := TDictionary<string, TObject>.Create;
   g_core.object_map.AddOrSetValue('cfgForm', TCfgForm.Create(nil));
 

@@ -316,6 +316,7 @@ begin
   except
     on E: Exception do
     begin
+      LogMessage('ERROR', 'settings.autorun', E.Message);
       RollbackError := '';
       try
         g_core.utils.set_auto_run(PreviousEnabled);

@@ -1046,8 +1046,10 @@ begin
     WM_DPICHANGED:
       begin
         DpiX := LOWORD(Msg.wParam);
+        if DpiX = 0 then
+          DpiX := GetWindowDpiCompat(Handle);
 
-          // 计算缩放比例
+        // Update the logical-to-device scale before rebuilding any controls.
         ScaleFactor := DpiX / 96.0;
 
         node_rebuilder;

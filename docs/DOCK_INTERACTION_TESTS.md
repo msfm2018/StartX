@@ -12,7 +12,7 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-006 | Click an item whose target window is not open. | StartX launches the configured path. |
 | DCK-007 | Click the same launcher repeatedly. | Every click is handled; no stale last-click suppression blocks later launches. |
 | DCK-008 | Click an icon with normal hand jitter below the system drag threshold. | It is treated as a click, not as a Dock move. |
-| DCK-009 | Press and drag an icon beyond the system drag threshold. | The Dock window can still be moved as before; the drag does not launch the app. |
+| DCK-009 | Press and drag an icon beyond the system drag threshold. | The launcher is reordered on drop; the drag does not launch the app. |
 | DCK-010 | Rebuild nodes after opening/closing the configuration form several times. | Existing node controls are released; no invalid memory-image pointer is freed during rebuild. |
 
 | DCK-011 | Remove or rename a launcher icon asset. | StartX logs the missing asset, keeps the remaining Dock usable, and renders an empty icon slot rather than aborting startup. |

@@ -33,7 +33,7 @@ type
     property Image: TPngImage read FBmp write SetImage;
     property Image1: TPngImage read FBmp1 write SetImage1;
   published
-    property FreeImage: boolean read FFreeImage write SetFreeImage;
+    property FreeImage: boolean read FFreeImage write SetFreeImage; // Legacy compatibility; internal images are always owned.
     property Anchors;
     property OnClick;
   end;

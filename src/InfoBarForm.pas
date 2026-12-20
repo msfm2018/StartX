@@ -22,6 +22,7 @@ type
   private
     into_snap_windows: Boolean;
     ScaleFactor: double;
+    FLastOwnerMonitor: HMONITOR;
     function OwnerWindowHandle: HWND;
     function OwnerWorkArea: TRect;
     function OwnerDpi: UINT;
@@ -68,7 +69,11 @@ begin
 
   Pointer(GetDpiForWindowFunc) := GetProcAddress(User32Module, 'GetDpiForWindow');
   if Assigned(GetDpiForWindowFunc) then
+  begin
     Result := GetDpiForWindowFunc(WindowHandle);
+    if Result = 0 then
+      Result := 96;
+  end;
 end;
 
 function GetMonitorWorkArea(const WindowHandle: HWND): TRect;
@@ -112,11 +117,22 @@ procedure TbottomForm.snap_top_windows();
 var
   lp: TPoint;
   WorkArea: TRect;
+  CurrentMonitor: HMONITOR;
 begin
   if g_core.nodes.is_configuring then
     Exit;
 
   WorkArea := OwnerWorkArea;
+  CurrentMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
+  if CurrentMonitor <> FLastOwnerMonitor then
+  begin
+    FLastOwnerMonitor := CurrentMonitor;
+    Top := WorkArea.Top + ((WorkArea.Bottom - WorkArea.Top) - Height) div 2;
+    if g_core.json.Config.layout = 'left' then
+      Left := WorkArea.Left
+    else
+      Left := WorkArea.Right - Width;
+  end;
   SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE);
 
   GetCursorPos(lp);
@@ -142,12 +158,17 @@ var
   WorkArea: TRect;
   Panel: TImgPanel;
   ChildIndex: Integer;
+  DpiX: UINT;
   Image: TImgButton;
 begin
   case Msg.Msg of
     WM_DPICHANGED:
       begin
-        ScaleFactor := OwnerDpi / 96.0;
+        DpiX := LOWORD(Msg.WParam);
+        if DpiX = 0 then
+          DpiX := OwnerDpi;
+        ScaleFactor := DpiX / 96.0;
+        FLastOwnerMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
         Width := Round(70 * ScaleFactor);
 
         Height := Round(6 * ScaleFactor);
@@ -255,6 +276,7 @@ var
   WorkArea: TRect;
 begin
   ScaleFactor := OwnerDpi / 96.0;
+  FLastOwnerMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
   WorkArea := OwnerWorkArea;
   SetWindowCornerPreference(Handle);
   Width := Round(70 * ScaleFactor);

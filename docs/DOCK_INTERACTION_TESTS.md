@@ -1,0 +1,20 @@
+# StartX v9.0 Dock Interaction Regression Tests
+
+These cases cover launcher ordering, click/launch semantics, and pointer interaction. They require a Windows GUI session and should be run after a Delphi build.
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| DCK-001 | Load the legacy `cfg.json` containing multiple launcher entries. | Dock nodes appear in the same order as the JSON `settings` entries. |
+| DCK-002 | Add a new launcher through the configuration form. | The new item appears at the end of the current order. |
+| DCK-003 | Remove a launcher from the configuration form. | Only that item is removed; the relative order of remaining items is unchanged. |
+| DCK-004 | Close and restart StartX after adding/removing items. | The saved JSON order and visible Dock order match. |
+| DCK-005 | Click an item whose target window title is already open. | StartX brings the existing window to the foreground without launching another process. |
+| DCK-006 | Click an item whose target window is not open. | StartX launches the configured path. |
+| DCK-007 | Click the same launcher repeatedly. | Every click is handled; no stale last-click suppression blocks later launches. |
+| DCK-008 | Click an icon with normal hand jitter below the system drag threshold. | It is treated as a click, not as a Dock move. |
+| DCK-009 | Press and drag an icon beyond the system drag threshold. | The Dock window can still be moved as before; the drag does not launch the app. |
+| DCK-010 | Rebuild nodes after opening/closing the configuration form several times. | Existing node controls are released; no invalid memory-image pointer is freed during rebuild. |
+
+## Verification status
+
+The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

@@ -277,6 +277,11 @@ begin
       on E: Exception do
       begin
         LogMessage('ERROR', 'dock.nodes', E.Message);
+        if g_core.nodes.Nodes <> nil then
+          for Node in g_core.nodes.Nodes do
+            FreeAndNil(Node);
+        g_core.nodes.Nodes := nil;
+        g_core.nodes.count := 0;
         raise;
       end;
     end;

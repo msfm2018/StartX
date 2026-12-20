@@ -260,17 +260,18 @@ procedure TCfgForm.CommitNewLauncher(const Key, ImageFileName, ImagePath,
   TargetPath, ToolTip: string);
 var
   NewImage: TImage;
+  CachedImage: TImage;
   SettingsObj: TJSONObject;
   ListItem: TListItem;
-  ModelTouched, JsonTouched, FileMapTouched, ListTouched, CacheAdded: Boolean;
+  ModelTouched, JsonTouched, FileMapTouched, ListTouched: Boolean;
 begin
   NewImage := nil;
+  CachedImage := nil;
   ListItem := nil;
   ModelTouched := False;
   JsonTouched := False;
   FileMapTouched := False;
   ListTouched := False;
-  CacheAdded := False;
 
   if file_map.ContainsKey(Key) or g_core.json.Settings.ContainsKey(Key) then
     raise Exception.Create('该启动项已经存在。');
@@ -281,12 +282,10 @@ begin
       raise Exception.Create('The launcher settings JSON section is missing');
     SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
 
-    // Validate/load the icon before changing either configuration model.
-    if not g_core.ImageCache.ContainsKey(ImageFileName) then
-    begin
-      NewImage := TImage.Create(nil);
-      NewImage.Picture.LoadFromFile(ImagePath);
-    end;
+    // Always load the just-copied file. A cache entry may belong to a
+    // previously deleted launcher that used the same filename.
+    NewImage := TImage.Create(nil);
+    NewImage.Picture.LoadFromFile(ImagePath);
 
     ModelTouched := True;
     AddFileInfoToJson(Key, ImageFileName, TargetPath, ToolTip);
@@ -303,27 +302,31 @@ begin
     ListItem.Caption := ImageFileName;
     ListItem.SubItems.Add(Trim(ToolTip));
 
-    if Assigned(NewImage) then
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+
+    // Node.Picture.Assign makes independent copies, so replacing the cache
+    // object cannot invalidate already-created Dock nodes.
+    if g_core.ImageCache.TryGetValue(ImageFileName, CachedImage) then
     begin
+      g_core.ImageCache.Remove(ImageFileName);
+      CachedImage.Free;
+      CachedImage := nil;
+    end;
+    try
       g_core.ImageCache.Add(ImageFileName, NewImage);
       NewImage := nil;
-      CacheAdded := True;
+    except
+      on CacheError: Exception do
+      begin
+        LogMessage('WARN', 'dock.image.cache',
+          ImageFileName + ': ' + CacheError.Message);
+      end;
     end;
-
-    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
   except
     on E: Exception do
     begin
       if ListTouched and Assigned(ListItem) then
         ListItem.Delete;
-      if CacheAdded then
-      begin
-        if g_core.ImageCache.TryGetValue(ImageFileName, NewImage) then
-        begin
-          g_core.ImageCache.Remove(ImageFileName);
-          NewImage.Free;
-        end;
-      end;
       FreeAndNil(NewImage);
       if FileMapTouched then
         file_map.Remove(Key);
@@ -769,6 +772,10 @@ var
   SelectedItem: TListItem;
   Hash: string;
   SettingItem: TSettingItem;
+  OtherItem: TSettingItem;
+  OtherKey: string;
+  ImageStillUsed: Boolean;
+  CachedImage: TImage;
   ItemIndex: Integer;
   SettingsObj: TJSONObject;
 begin
@@ -823,6 +830,25 @@ begin
   begin
     SettingItem.memory_image.Free;
     SettingItem.memory_image := nil;
+  end;
+
+  // Remove an unused cached icon. Existing Dock nodes own Picture.Assign
+  // copies, so releasing the cache object cannot invalidate their pictures.
+  ImageStillUsed := False;
+  for OtherKey in g_core.json.Settings.Keys do
+  begin
+    OtherItem := g_core.json.Settings[OtherKey];
+    if SameText(OtherItem.image_file_name, SettingItem.image_file_name) then
+    begin
+      ImageStillUsed := True;
+      Break;
+    end;
+  end;
+  if not ImageStillUsed and
+    g_core.ImageCache.TryGetValue(SettingItem.image_file_name, CachedImage) then
+  begin
+    g_core.ImageCache.Remove(SettingItem.image_file_name);
+    CachedImage.Free;
   end;
 
   file_map.Remove(Hash);

@@ -115,6 +115,28 @@ begin
   Result := Rect(0, 0, Screen.Width, Screen.Height);
 end;
 
+type
+  TGetDpiForWindowFunc = function(hWnd: HWND): UINT; stdcall;
+
+function GetWindowDpiCompat(const WindowHandle: HWND): UINT;
+var
+  User32Module: HMODULE;
+  GetDpiForWindowFunc: TGetDpiForWindowFunc;
+begin
+  Result := 96;
+  User32Module := GetModuleHandle('user32.dll');
+  if User32Module = 0 then
+    Exit;
+
+  Pointer(GetDpiForWindowFunc) := GetProcAddress(User32Module, 'GetDpiForWindow');
+  if Assigned(GetDpiForWindowFunc) then
+  begin
+    Result := GetDpiForWindowFunc(WindowHandle);
+    if Result = 0 then
+      Result := 96;
+  end;
+end;
+
 procedure UpdateTheme(hWnd: hWnd);
 var
   Reg: TRegistry;
@@ -1139,8 +1161,16 @@ begin
   keys := g_core.json.Order.ToArray;
   NodeCount := Min(Length(keys), Length(g_core.nodes.Nodes));
 
-  Form1.height := NodeSize + NodeSize div 2 + 130;
-  ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor)) div 2;
+  var ActualNodeHeight := Round(NodeSize * ScaleFactor);
+  var MaxHeightIncrease := Round(ActualNodeHeight * 0.5);
+  var LabelHeight := 0;
+  if Assigned(Label1) then
+    LabelHeight := Label1.Height;
+
+  // Keep the pure-layout height consistent with full node reconstruction.
+  Self.Height := ActualNodeHeight + Round(ActualNodeHeight / 2) +
+    MaxHeightIncrease + LabelHeight + 5;
+  ClientCenterY := Round((Self.ClientHeight - ActualNodeHeight)) div 2;
   NextLeft := NodeGap + exptend;
   HasPositionedNode := False;
   for I := 0 to NodeCount - 1 do
@@ -1233,7 +1263,9 @@ end;
 procedure TForm1.FormShow(Sender: TObject);
 begin
 
-  ScaleFactor := 1.0;
+  // Reopening the form must preserve the monitor's effective DPI instead
+  // of resetting high-DPI layouts to 100 percent.
+  ScaleFactor := GetWindowDpiCompat(Handle) / 96.0;
   UpdateTheme(Handle);
 
   Initialize_form();
@@ -1278,8 +1310,10 @@ begin
   end;
 
   SetWindowCornerPreference(Handle);
-  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
+  // Per-monitor-v2 awareness is declared in StartX.dproj before HWND creation.
+  // Changing the process awareness here is too late and can fail with
+  // ERROR_ACCESS_DENIED after the form handle already exists.
   adjust_node_layout;
 
 end;

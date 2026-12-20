@@ -25,6 +25,8 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-017 | Place StartX on a secondary monitor whose desktop coordinates are negative. | Horizontal centering and top/bottom snapping use that monitor's work area, not the primary monitor. |
 | DCK-018 | Move StartX between monitors with different scaling factors. | Node sizes are rebuilt using the new DPI and remain inside the selected monitor's work area. |
 | DCK-019 | Start StartX with a legacy configuration that does not contain the built-in `startx` entry. | The built-in Start item is registered before node construction; the model count, node-array length, and visible entries match. |
+| DCK-020 | Move the main Dock to another monitor while the side action bar is open. | The side bar follows the Dock's monitor and snaps to that monitor's left/right work-area edge. |
+| DCK-021 | Move the Dock between monitors with different DPI settings. | Side-bar width, panel height, and icon size are recalculated once for the new DPI without multiplying an already-scaled size. |
 
 ## Verification status
 

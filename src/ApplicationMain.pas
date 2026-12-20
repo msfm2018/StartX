@@ -274,7 +274,11 @@ begin
         Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend;
 
     except
-
+      on E: Exception do
+      begin
+        LogMessage('ERROR', 'dock.nodes', E.Message);
+        raise;
+      end;
     end;
   finally
 

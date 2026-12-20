@@ -69,6 +69,8 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Replaced the silent exception handler in Dock node construction with a logged, propagated error and cleanup of partially created nodes; added warning logs for custom panel mouse-enter/leave failures. The logger itself deliberately suppresses its own I/O errors to avoid recursive failures.
 - Apply startup-registration changes immediately to both the registry and configuration file; roll back the registry state if persistence fails.
 
+- Extended the P1 logging pass to both settings-form launcher-add entry points. Previously the handlers displayed an error dialog but did not write a structured log entry; they now emit `ERROR / settings.launcher.add` with the exception message before showing the dialog. Added CFG-032 and CFG-033. The remaining subsystem logging audit is still in progress.
+
 ### Still pending in P1
 
 - ~~Add schema versioning and explicit migrations.~~ Schema version 1 is now added during load; future-version files are rejected rather than silently downgraded. Further migrations remain incremental.

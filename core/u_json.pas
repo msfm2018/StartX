@@ -208,7 +208,7 @@ begin
       translator := ConfigObj.GetValue('translator').Value;
       definestart:=  ConfigObj.GetValue('definestart').Value;
       debug := ConfigObj.GetValue('debug').Value;
-      web3d:=ConfigObj.GetValue('debug').Value;
+      web3d := ConfigObj.GetValue('web3d').Value;
       layout := ConfigObj.GetValue('layout').Value;
       style := ConfigObj.GetValue('style').Value;
     end;

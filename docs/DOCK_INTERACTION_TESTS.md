@@ -18,6 +18,13 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-011 | Remove or rename a launcher icon asset. | StartX logs the missing asset, keeps the remaining Dock usable, and renders an empty icon slot rather than aborting startup. |
 | DCK-012 | Configure a non-existent application path and click it. | ShellExecute failure is written to `log/startx.log`; the application remains responsive. |
 
+| DCK-013 | Drag a launcher onto another launcher and release. | The item order changes according to the drop position; the icons remain responsive and no application is launched by the drag. |
+| DCK-014 | Drag an item to the far left and far right of the Dock. | The item moves to the first or last position without losing any launcher entries. |
+| DCK-015 | Restart StartX after reordering. | The same order is restored from `cfg.json`; malformed/unknown settings entries are retained. |
+| DCK-016 | Drag on an empty Dock background. | The Dock window moves; launcher-item dragging is reserved for reordering. |
+| DCK-017 | Place StartX on a secondary monitor whose desktop coordinates are negative. | Horizontal centering and top/bottom snapping use that monitor's work area, not the primary monitor. |
+| DCK-018 | Move StartX between monitors with different scaling factors. | Node sizes are rebuilt using the new DPI and remain inside the selected monitor's work area. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

@@ -32,6 +32,7 @@ type
 
     procedure node_mouse_enter(Sender: TObject);
     procedure Node_Mouse_Down(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+    procedure Node_Mouse_Up(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure node_mouse_move(Sender: TObject; Shift: TShiftState; X, Y: Integer);
     procedure node_mouse_leave(Sender: TObject);
     procedure CalculateAndPositionNodes();
@@ -253,6 +254,7 @@ begin
           OnMouseLeave := node_mouse_leave;
           OnMouseMove := node_mouse_move;
           OnMouseDown := Node_Mouse_Down;
+          OnMouseUp := Node_Mouse_Up;
           OnClick := node_click;
 
           OnMouseEnter := node_mouse_enter;
@@ -324,17 +326,15 @@ begin
   if g_core.nodes.is_configuring then
     exit;
 
-  if (EventDef.isLeftClick) then
+  if EventDef.isLeftClick then
   begin
-    if (X <> EventDef.X) or (Y <> EventDef.Y) then
+    if (Abs(X - EventDef.X) >= GetSystemMetrics(SM_CXDRAG)) or
+      (Abs(Y - EventDef.Y) >= GetSystemMetrics(SM_CYDRAG)) then
     begin
       EventDef.X := X;
       EventDef.Y := Y;
-
       move_windows(Handle);
-    end
-    else
-      timage(Sender).OnClick(self);
+    end;
   end
   else
   begin
@@ -438,14 +438,19 @@ end;
 procedure TForm1.Node_Mouse_Down(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 begin
   if g_core.nodes.is_configuring then
-    exit;
-  if Button = mbleft then
+    Exit;
+  if Button = mbLeft then
   begin
-    EventDef.isLeftClick := true;
+    EventDef.isLeftClick := True;
     EventDef.Y := Y;
     EventDef.X := X;
   end;
+end;
 
+procedure TForm1.Node_Mouse_Up(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  if Button = mbLeft then
+    EventDef.isLeftClick := False;
 end;
 
 procedure TForm1.FormMouseLeave(Sender: TObject);
@@ -456,32 +461,23 @@ begin
     g_core.utils.SetClickThrough(Form1,false)
 end;
 
-var
-  oldNode: string = '';
-
 procedure TForm1.node_click(Sender: TObject);
+var
+  Node: _node;
 begin
-  if _node(Sender).file_path = '' then
-    Exit;
-
-  if (oldNode = _node(Sender).Name) and (_node(Sender)._tip <> '开始菜单') then
-    Exit;
-  oldNode := _node(Sender).Name;
-
-  if _node(Sender)._tip = '开始菜单' then
+  Node := _node(Sender);
+  if Node.file_path = '' then
   begin
+    EventDef.isLeftClick := False;
+    Exit;
+  end;
 
-    OpenStartOnMonitor();
-  end
-  else if _node(Sender)._tip = '' then
-    g_core.utils.launch_app(_node(Sender).file_path)
-  else if not BringWindowToFront(_node(Sender)._tip) then
-    g_core.utils.launch_app(_node(Sender).file_path)
-  else
-    g_core.utils.launch_app(_node(Sender).file_path);
+  if Node._tip = '开始菜单' then
+    OpenStartOnMonitor()
+  else if (Node._tip = '') or not BringWindowToFront(Node._tip) then
+    g_core.utils.launch_app(Node.file_path);
 
   EventDef.isLeftClick := False;
-
 end;
 
 procedure tform1.Initialize_form();

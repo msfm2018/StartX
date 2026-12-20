@@ -491,7 +491,9 @@ var
   TargetCenter: TPoint;
   SourceIndex, TargetIndex, I, CurrentIndex: Integer;
   MovedNode: _node;
+  NodesMoved: Boolean;
 begin
+  NodesMoved := False;
   if Button <> mbLeft then
     Exit;
 
@@ -536,6 +538,7 @@ begin
         for I := SourceIndex downto TargetIndex + 1 do
           g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I - 1];
       g_core.nodes.Nodes[TargetIndex] := MovedNode;
+      NodesMoved := True;
 
       for I := 0 to Length(g_core.nodes.Nodes) - 1 do
       begin
@@ -556,6 +559,30 @@ begin
           on RestoreException: Exception do
             LogMessage('ERROR', 'dock.reorder.rollback', RestoreException.Message);
         end;
+
+        if NodesMoved then
+        begin
+          MovedNode := g_core.nodes.Nodes[TargetIndex];
+          if SourceIndex < TargetIndex then
+            for I := TargetIndex downto SourceIndex + 1 do
+              g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I - 1]
+          else
+            for I := TargetIndex to SourceIndex - 1 do
+              g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I + 1];
+          g_core.nodes.Nodes[SourceIndex] := MovedNode;
+          for I := 0 to Length(g_core.nodes.Nodes) - 1 do
+          begin
+            g_core.nodes.Nodes[I].key := g_core.json.Order[I];
+            g_core.nodes.Nodes[I].id := I;
+          end;
+          try
+            PureCalculateAndPositionNodes();
+          except
+            on LayoutException: Exception do
+              LogMessage('ERROR', 'dock.reorder.layout-rollback', LayoutException.Message);
+          end;
+        end;
+
         LogMessage('ERROR', 'dock.reorder', E.Message);
         MessageDlg('无法保存启动项顺序。' + sLineBreak + E.Message,
           mtError, [mbOK], 0);

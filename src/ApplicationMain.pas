@@ -626,8 +626,24 @@ begin
   // Keep FDragMoved set until OnClick can suppress the launch.
   GetCursorPos(CursorPosition);
   SourceIndex := g_core.json.Order.IndexOf(FPressedNodeKey);
-  if Length(g_core.nodes.Nodes) = 0 then
+  if (Length(g_core.nodes.Nodes) = 0) or
+    (Length(g_core.nodes.Nodes) <> g_core.json.Order.Count) or
+    (SourceIndex < 0) or (SourceIndex >= Length(g_core.nodes.Nodes)) then
+  begin
+    LogMessage('WARN', 'dock.reorder', 'Skipped reorder because the visual nodes and launcher order are inconsistent');
     Exit;
+  end;
+
+  // The visual array must correspond one-to-one with the persisted order before
+  // index-based reordering is safe.
+  for I := 0 to Length(g_core.nodes.Nodes) - 1 do
+    if not Assigned(g_core.nodes.Nodes[I]) or
+      (g_core.nodes.Nodes[I].key <> g_core.json.Order[I]) then
+    begin
+      LogMessage('WARN', 'dock.reorder', 'Skipped reorder because a launcher node is missing or out of sync');
+      Exit;
+    end;
+
   TargetIndex := 0;
 
   for I := 0 to Length(g_core.nodes.Nodes) - 1 do
@@ -661,6 +677,8 @@ begin
 
       for I := 0 to Length(g_core.nodes.Nodes) - 1 do
       begin
+        if not Assigned(g_core.nodes.Nodes[I]) then
+          raise Exception.CreateFmt('Launcher node %d disappeared during reorder', [I]);
         g_core.nodes.Nodes[I].key := g_core.json.Order[I];
         g_core.nodes.Nodes[I].id := I;
       end;
@@ -691,6 +709,8 @@ begin
           g_core.nodes.Nodes[SourceIndex] := MovedNode;
           for I := 0 to Length(g_core.nodes.Nodes) - 1 do
           begin
+            if not Assigned(g_core.nodes.Nodes[I]) then
+              Continue;
             g_core.nodes.Nodes[I].key := g_core.json.Order[I];
             g_core.nodes.Nodes[I].id := I;
           end;
@@ -1036,6 +1056,7 @@ var
   Node: _node;
   I, NodeCount, NodeSize, NodeGap: Integer;
   ClientCenterY: Integer;
+  NextLeft: Integer;
   kys: TDictionary<string, TSettingItem>;
   keys: TArray<string>;
 begin
@@ -1048,44 +1069,41 @@ begin
 
   Form1.height := NodeSize + NodeSize div 2 + 130;
   ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor)) div 2;
+  NextLeft := NodeGap + exptend;
   for I := 0 to NodeCount - 1 do
   begin
+    Node := g_core.nodes.Nodes[I];
+    if not Assigned(Node) then
+      Continue;
+
     var Key := keys[I];
     var MValue: TSettingItem;
     if not kys.TryGetValue(Key, MValue) then
       Continue;
-    if Assigned(g_core.nodes.Nodes[I]) then
+
+    Node.Width := Round(NodeSize * ScaleFactor);
+    Node.Height := Round(NodeSize * ScaleFactor);
+    Node.Left := NextLeft;
+
+    with Node do
     begin
-      Node := g_core.nodes.Nodes[I];
+      Top := ClientCenterY;
+      Center := true;
+      Transparent := true;
+      Stretch := true;
 
-      Node.Width := Round(NodeSize * ScaleFactor);
-      Node.Height := Round(NodeSize * ScaleFactor);
-
-      if I = 0 then
-        Node.Left := NodeGap + exptend
-      else
-        Node.Left := g_core.nodes.Nodes[I - 1].Left + NodeGap + Node.Width;
-
-      with Node do
-      begin
-        Top := ClientCenterY;
-        Center := true;
-        Transparent := true;
-        Stretch := true;
-
-        original_size.cx := Node.Width;
-        original_size.cy := Node.height;
-        center_point.x := Node.Left + Node.Width div 2;
-        center_point.y := Node.top + Node.height div 2;
-
-      end;
-
+      original_size.cx := Node.Width;
+      original_size.cy := Node.height;
+      center_point.x := Node.Left + Node.Width div 2;
+      center_point.y := Node.top + Node.height div 2;
     end;
+
+    // Advance from the last valid node rather than dereferencing a possibly
+    // missing predecessor in a partially rebuilt visual array.
+    NextLeft := Node.Left + Node.Width + NodeGap;
   end;
-  if (NodeCount > 0) and Assigned(g_core.nodes.Nodes[NodeCount - 1]) then
-    Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend
-  else
-    Self.Width := NodeGap + (2 * exptend);
+
+  Self.Width := Max(NodeGap + (2 * exptend), NextLeft + exptend - NodeGap);
 
   UpdateKeyboardFocus;
 end;

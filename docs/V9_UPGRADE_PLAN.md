@@ -185,3 +185,5 @@ This is an initial source-level audit of the v8.1 repository, not a completed ru
 - The side-bar timer callback now validates the global instance, destruction state, and handle allocation before calling the snap routine. Added BAR-005 through BAR-007; these are static-reviewed but still require Windows runtime execution.
 
 - `add_json` now treats `TSettingItem.memory_image` as settings-owned: replacing an existing record releases the prior memory-backed stream only after the new record is stored, and skips release when the exact stream pointer is reused. Added MEM-001 through MEM-004 to cover replacement, file-backed conversion, pointer reuse, and first insertion.
+
+- Configuration-window lifecycle audit found that closing during an active launcher edit could leave `ListView1` disabled on the next show, and `FormShow` initialized the custom-icon/text-icon inputs opposite to the add handler's checkbox semantics. `FormClose` now cancels an active edit, while `FormShow` restores the list/combobox and applies the correct checkbox-dependent input state. Added CFG-029 through CFG-031.

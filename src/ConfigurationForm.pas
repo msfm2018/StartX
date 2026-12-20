@@ -546,6 +546,8 @@ begin
   CheckBoxAutoRun.Checked := g_core.utils.is_auto_run_enabled;
   g_core.json.Config.autorun := LowerCase(BoolToStr(CheckBoxAutoRun.Checked, True));
   set_json_value('config', 'autorun', g_core.json.Config.autorun);
+  // FormShow can run more than once when the settings window is reused.
+  FreeAndNil(file_map);
   file_map := TDictionary<string, string>.Create;
 
   for tmp_key in g_core.json.Order do

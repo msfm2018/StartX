@@ -334,6 +334,7 @@ begin
       EventDef.X := X;
       EventDef.Y := Y;
       move_windows(Handle);
+      EventDef.isLeftClick := False;
     end;
   end
   else

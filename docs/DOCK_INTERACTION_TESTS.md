@@ -68,6 +68,16 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-053 | Run release and debug builds for Win32 and Win64. | The project configuration declares PerMonitorV2 awareness for all four build combinations; runtime code does not attempt to change process awareness after HWND creation. |
 | DCK-054 | Change the Dock monitor and allow the side bar to be recreated. | The side bar derives its scale and work area from the owner window's current monitor and remains aligned to that monitor. |
 
+## DPI-scaled spacing and snap geometry
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| DCK-055 | Compare Dock launcher spacing on 100%, 125%, 150% and 200% monitors. | Base node gap and horizontal margins scale by the current window DPI without accumulating scale on repeated rebuilds. |
+| DCK-056 | Rebuild nodes and run pure layout at each supported DPI. | Both layout paths use the same scaled node gap and outer margins; Dock width remains consistent. |
+| DCK-057 | Snap the Dock to the top and bottom edges on monitors with different DPI values. | Snap thresholds, visible strip height, and top/bottom offsets scale consistently with the active monitor. |
+| DCK-058 | Move the pointer across launcher nodes on a high-DPI monitor while magnification is enabled. | Magnification cap and horizontal correction offset scale with DPI; nodes return to their original scaled size after hover ends. |
+| DCK-059 | Trigger mouse-driven top/bottom snap and keyboard navigation after moving between monitors. | All positioning and focus geometry remain aligned to the active monitor's device-pixel scale. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

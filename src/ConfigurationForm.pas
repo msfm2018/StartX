@@ -43,6 +43,8 @@ type
     procedure CheckBoxAutoRunClick(Sender: TObject);
     procedure FormMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure ListView1DblClick(Sender: TObject);
+    procedure ListView1KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure ListView1Resize(Sender: TObject);
     procedure btnorg_panelClick(Sender: TObject);
     procedure Image2MouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -53,6 +55,7 @@ type
     file_map: TDictionary<string, string>;
     procedure AddFileInfoToJson(const Key, ImageFileName, FilePath, ToolTip: string);
     procedure ClearInputs;
+    procedure RemoveSelectedLauncher;
     procedure PanelMouseEnter(Sender: TObject);
     procedure PanelMouseLeave(Sender: TObject);
 
@@ -396,6 +399,7 @@ end;
 
 procedure TCfgForm.FormCreate(Sender: TObject);
 begin
+  KeyPreview := True;
   BorderStyle := bsNone;           // 必须先去掉边框
   EnableAcrylicOrMica(Handle);     // 一行搞定毛玻璃
 
@@ -554,31 +558,73 @@ begin
 end;
 
 procedure TCfgForm.ListView1DblClick(Sender: TObject);
-var
-  selectedItem: TListItem;
-  key1, Hash: string;
 begin
-  selectedItem := ListView1.Selected;
-  if selectedItem = nil then
+  RemoveSelectedLauncher;
+end;
+
+procedure TCfgForm.ListView1KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key = VK_DELETE then
+  begin
+    RemoveSelectedLauncher;
+    Key := 0;
+  end;
+end;
+
+procedure TCfgForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key = VK_ESCAPE then
+  begin
+    Close;
+    Key := 0;
+  end;
+end;
+
+procedure TCfgForm.RemoveSelectedLauncher;
+var
+  SelectedItem: TListItem;
+  Hash: string;
+  SettingItem: TSettingItem;
+  ItemIndex: Integer;
+begin
+  SelectedItem := ListView1.Selected;
+  if SelectedItem = nil then
     Exit;
 
-  key1 := selectedItem.Caption;
-  Hash := THashMD5.GetHashString(key1);
+  if MessageDlg('确定删除选中的启动项吗？', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
 
-  for var Key in file_map.Keys do
+  Hash := THashMD5.GetHashString(SelectedItem.Caption);
+  if not file_map.ContainsKey(Hash) or not g_core.json.Settings.TryGetValue(Hash, SettingItem) then
   begin
-    if Key = Hash then
+    MessageDlg('无法定位该启动项，配置未更改。', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+
+  ItemIndex := g_core.json.Order.IndexOf(Hash);
+  try
+    remove_json(Hash);
+    del_json_value('settings', Hash);
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+  except
+    on E: Exception do
     begin
-      ListView1.Items.Delete(selectedItem.Index);  // 删除该项
-
-      file_map.Remove(Key);
-
-      remove_json(Key);
-      del_json_value('settings', Key);
-      Break;
+      // Restore both in-memory models and the JSON object if persistence fails.
+      g_core.json.Settings.AddOrSetValue(Hash, SettingItem);
+      if (ItemIndex >= 0) and not g_core.json.Order.Contains(Hash) then
+        g_core.json.Order.Insert(Min(ItemIndex, g_core.json.Order.Count), Hash);
+      if g_jsonobj.GetValue('settings') is TJSONObject then
+        add_or_update(TJSONObject(g_jsonobj.GetValue('settings')), Hash,
+          SettingItem.image_file_name, SettingItem.FilePath, SettingItem._tip);
+      LogMessage('ERROR', 'settings.launcher.delete', E.Message);
+      MessageDlg('删除启动项失败，已尝试恢复原配置。' + sLineBreak + E.Message,
+        mtError, [mbOK], 0);
+      Exit;
     end;
   end;
 
+  file_map.Remove(Hash);
+  ListView1.Items.Delete(SelectedItem.Index);
 end;
 
 procedure TCfgForm.ListView1Resize(Sender: TObject);

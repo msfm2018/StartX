@@ -1603,9 +1603,24 @@ begin
       Key, ImageFileName, FilePath, DisplayName);
     SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
   except
-    remove_json(Key);
-    del_json_value('settings', Key);
-    raise;
+    on E: Exception do
+    begin
+      LogMessage('ERROR', 'dock.drop.persist', FilePath + ': ' + E.Message);
+      try
+        remove_json(Key);
+        del_json_value('settings', Key);
+      except
+        on RollbackException: Exception do
+        begin
+          LogMessage('ERROR', 'dock.drop.rollback',
+            FilePath + ': ' + RollbackException.Message);
+          raise Exception.CreateFmt(
+            'Unable to save dropped launcher (%s); rollback also failed (%s)',
+            [E.Message, RollbackException.Message]);
+        end;
+      end;
+      raise;
+    end;
   end;
 
   Result := True;

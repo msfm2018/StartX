@@ -22,6 +22,9 @@ type
   private
     into_snap_windows: Boolean;
     ScaleFactor: double;
+    function OwnerWindowHandle: HWND;
+    function OwnerWorkArea: TRect;
+    function OwnerDpi: UINT;
     procedure snap_top_windows;
 
     procedure show_aapp(Path, FileName, f1, f2: string);
@@ -50,6 +53,56 @@ implementation
 uses
   core, ConfigurationForm, u_log;
 
+type
+  TGetDpiForWindowFunc = function(hWnd: HWND): UINT; stdcall;
+
+function GetWindowDpiCompat(const WindowHandle: HWND): UINT;
+var
+  User32Module: HMODULE;
+  GetDpiForWindowFunc: TGetDpiForWindowFunc;
+begin
+  Result := 96;
+  User32Module := GetModuleHandle('user32.dll');
+  if User32Module = 0 then
+    Exit;
+
+  Pointer(GetDpiForWindowFunc) := GetProcAddress(User32Module, 'GetDpiForWindow');
+  if Assigned(GetDpiForWindowFunc) then
+    Result := GetDpiForWindowFunc(WindowHandle);
+end;
+
+function GetMonitorWorkArea(const WindowHandle: HWND): TRect;
+var
+  Monitor: HMONITOR;
+  MonitorInfo: TMonitorInfo;
+begin
+  Monitor := MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
+  ZeroMemory(@MonitorInfo, SizeOf(MonitorInfo));
+  MonitorInfo.cbSize := SizeOf(MonitorInfo);
+
+  if (Monitor <> 0) and GetMonitorInfo(Monitor, @MonitorInfo) then
+    Exit(MonitorInfo.rcWork);
+
+  Result := Rect(0, 0, Screen.Width, Screen.Height);
+end;
+
+function TbottomForm.OwnerWindowHandle: HWND;
+begin
+  Result := Handle;
+  if Owner is TCustomForm then
+    Result := TCustomForm(Owner).Handle;
+end;
+
+function TbottomForm.OwnerWorkArea: TRect;
+begin
+  Result := GetMonitorWorkArea(OwnerWindowHandle);
+end;
+
+function TbottomForm.OwnerDpi: UINT;
+begin
+  Result := GetWindowDpiCompat(OwnerWindowHandle);
+end;
+
 procedure sort_layout(hwnd: hwnd; uMsg, idEvent: UINT; dwTime: DWORD); stdcall;
 begin
   bottomForm.snap_top_windows();
@@ -57,59 +110,68 @@ end;
 
 procedure TbottomForm.snap_top_windows();
 var
-  lp: tpoint;
+  lp: TPoint;
+  WorkArea: TRect;
 begin
   if g_core.nodes.is_configuring then
-    exit;
+    Exit;
 
+  WorkArea := OwnerWorkArea;
   SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE);
 
   GetCursorPos(lp);
-  if not PtInRect(self.BoundsRect, lp) and not into_snap_windows then
+  if not PtInRect(BoundsRect, lp) and not into_snap_windows then
   begin
-    into_snap_windows := true;
-
+    into_snap_windows := True;
     if g_core.json.Config.layout = 'left' then
+      Left := WorkArea.Left - Width + 4
+    else if Left < WorkArea.Right - Width then
     begin
-      bottomForm.Left := -bottomForm.Width + 4;
-    end
-    else
-    begin
-
-      if left < Screen.WorkAreaWidth - bottomForm.Width then
-      begin
-        top := 0;
-        Left := Screen.WorkAreaWidth - bottomForm.Width + 40;
-
-      end;
+      Top := WorkArea.Top;
+      Left := WorkArea.Right - Width + 40;
     end;
-
-    into_snap_windows := false;
-
+    into_snap_windows := False;
   end
   else if g_core.json.Config.layout = 'left' then
-  begin
-    bottomForm.Left := 0;
-  end
+    Left := WorkArea.Left
   else
-    Left := Screen.WorkAreaWidth - bottomForm.Width;
-
+    Left := WorkArea.Right - Width;
 end;
    procedure TbottomForm.wndproc(var Msg: TMessage);
 var
-  DpiX: UINT;
+  WorkArea: TRect;
+  Panel: TImgPanel;
+  ChildIndex: Integer;
+  Image: TImgButton;
 begin
   case Msg.Msg of
     WM_DPICHANGED:
       begin
-        DpiX := LOWORD(Msg.WParam);
-        ScaleFactor := DpiX / 96.0;
+        ScaleFactor := OwnerDpi / 96.0;
+        Width := Round(70 * ScaleFactor);
 
-        Height := 6;
-        for var Panel in pnls do
-          Height := Height + Round(Panel.Height * ScaleFactor);
+        Height := Round(6 * ScaleFactor);
+        for Panel in pnls do
+        begin
+          Panel.Height := Round(60 * ScaleFactor);
+          for ChildIndex := 0 to Panel.ControlCount - 1 do
+            if Panel.Controls[ChildIndex] is TImgButton then
+            begin
+              Image := TImgButton(Panel.Controls[ChildIndex]);
+              Image.Width := Round(46 * ScaleFactor);
+              Image.Height := Round(46 * ScaleFactor);
+              Image.Left := (Panel.Width - Image.Width) div 2;
+              Image.Top := (Panel.Height - Image.Height) div 2;
+            end;
+          Height := Height + Panel.Height;
+        end;
 
-        Top := (Screen.WorkAreaHeight - Height) div 2;
+        WorkArea := OwnerWorkArea;
+        Top := WorkArea.Top + ((WorkArea.Bottom - WorkArea.Top) - Height) div 2;
+        if g_core.json.Config.layout = 'left' then
+          Left := WorkArea.Left
+        else
+          Left := WorkArea.Right - Width;
       end;
   else
     inherited;
@@ -190,12 +252,12 @@ end;
 
 procedure TbottomForm.FormShow(Sender: TObject);
 var
-  MainFormCenter: TPoint;
+  WorkArea: TRect;
 begin
-
-  ScaleFactor := 1.0;
+  ScaleFactor := OwnerDpi / 96.0;
+  WorkArea := OwnerWorkArea;
   SetWindowCornerPreference(Handle);
-  width := round(70 * ScaleFactor);
+  Width := Round(70 * ScaleFactor);
   caption := 'selfdefinestartmenu';
 
   DoubleBuffered := true;
@@ -221,10 +283,11 @@ begin
     TotalHeight := TotalHeight + p.Height;
 
   Height := TotalHeight;
-
-
-
-  Top := (Screen.WorkAreaHeight - Height) div 2;
+  Top := WorkArea.Top + ((WorkArea.Bottom - WorkArea.Top) - Height) div 2;
+  if g_core.json.Config.layout = 'left' then
+    Left := WorkArea.Left
+  else
+    Left := WorkArea.Right - Width;
 end;
 
 procedure TbottomForm.LVexeinfoMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);

@@ -26,7 +26,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 4. `core/core.pas`: initialization loads `cfg.json` without a recovery path if the file is absent or invalid.
 5. `src/ApplicationMain.pas`: node image loading and node rebuilding contain broad empty exception handlers, hiding failures and making startup/rendering failures difficult to diagnose.
 6. `src/InfoBarForm.pas`: the side-bar timer callback and panel creation path need lifecycle and repeated-show auditing. The current FormShow creates panels each time it is shown, while the shared panel list is not cleared there.
-7. `src/ConfigurationForm.pas`: configuration changes update the in-memory JSON object, but persistence behavior is inconsistent and needs a complete save-path audit.
+7. `src/ConfigurationForm.pas` / `src/ApplicationMain.pas`: configuration changes update the in-memory JSON object; `cfg.json` is written from `TForm1.FormDestroy`. This means changes are generally persisted only during orderly shutdown, and the write exception is silently swallowed. Add explicit/atomic save semantics and visible error reporting.
 
 ### Resource ownership / lifecycle
 

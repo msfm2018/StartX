@@ -1,0 +1,116 @@
+# StartX v9.0 Upgrade Plan
+
+## Product direction
+
+Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, side action bar, edge docking/auto-hide behavior, application launch actions, and existing configuration data while modernizing the implementation and visual experience.
+
+## Baseline
+
+- Repository: `msfm2018/StartX`
+- Baseline ref: `v8.1`
+- Baseline commit: `10ccfc0f8e4d81755e1510dca399bc3d5573d3af`
+- Working branch: `v9.0-dev`
+- UI framework: Delphi VCL
+- Project targets: Win32 and Win64
+- License: GPL-2.0
+- The repository currently contains compiled binaries, generated Delphi artifacts, and machine-specific project paths.
+- No automated test suite or CI workflow was found in the v8.1 source tree during the initial audit.
+
+## Audit findings
+
+### Critical / correctness
+
+1. `core/u_json.pas`: `web3d` is populated from the `debug` JSON field instead of `web3d`.
+2. JSON parsing assumes required sections and keys exist. A missing or malformed setting can raise an exception; the settings loop catches exceptions broadly and silently, potentially leaving a partially loaded configuration.
+3. `core/core.pas`: startup unconditionally writes the current executable into the HKCU Run key. There is no user-facing opt-in in this initialization path.
+4. `core/core.pas`: initialization loads `cfg.json` without a recovery path if the file is absent or invalid.
+5. `src/ApplicationMain.pas`: node image loading and node rebuilding contain broad empty exception handlers, hiding failures and making startup/rendering failures difficult to diagnose.
+6. `src/InfoBarForm.pas`: the side-bar timer callback and panel creation path need lifecycle and repeated-show auditing. The current FormShow creates panels each time it is shown, while the shared panel list is not cleared there.
+7. `src/ConfigurationForm.pas`: configuration changes update the in-memory JSON object, but persistence behavior is inconsistent and needs a complete save-path audit.
+
+### Resource ownership / lifecycle
+
+1. `third/ImgButton.pas`: image objects are created internally, but the default `FreeImage=False` means the destructor does not release them. The setters also replace owned pointers without a clear ownership contract.
+2. `core/core.pas`: `object_map` stores a form created with no owner; freeing the dictionary does not free the stored form instance.
+3. `core/core.pas`: global dictionaries, forms, image objects, hooks, and timers need a single explicit shutdown order.
+4. `src/ApplicationMain.pas`: low-level mouse hook, WinEvent hook, CBT hook, and timers must be unregistered on every shutdown path.
+5. `src/InfoBarForm.pas`: timer cleanup exists on FormClose, but creation/destruction and repeated show/close behavior need to be made deterministic.
+6. `third/ImgPanel.pas`: custom painting and graphics ownership need cleanup and exception-safety review.
+
+### Platform / build / packaging
+
+1. `StartX.dproj` contains developer-specific absolute paths in the Win32 search path and output directory.
+2. Win64 Release is configured with `requireAdministrator`; this conflicts with a lightweight Dock's normal-user experience and must be reviewed before changing. Features that truly need elevation should request it only when invoked.
+3. Project version metadata remains `1.0.0.0`, not aligned with the product version.
+4. Deployment metadata contains a stale `WinBarDock.exe` entry.
+5. Delphi local/generated files and compiled binaries are committed in the source tree; establish a reproducible source-only build and release packaging policy.
+6. Verify all required native DLLs and `Project7.dll` / `global-inject.dll` exports and architectures before changing deployment.
+
+### UI / interaction / compatibility
+
+1. DPI handling is split across forms and mixes scaled and unscaled measurements.
+2. Multi-monitor placement uses primary-screen work-area values in several places; use monitor-aware work areas and per-monitor DPI.
+3. The side bar uses hard-coded dimensions, icon paths, and action entries; move these into a centralized model/configuration.
+4. Mica/Acrylic calls use numeric attribute identifiers and incomplete fallback handling; isolate OS-version checks and use named constants where supported by the selected Delphi SDK.
+5. Window style manipulation and shell launching need checked return values and pointer-size-safe APIs.
+6. Accessibility, keyboard navigation, focus behavior, and reduced-animation behavior are not yet systematically addressed.
+
+## v9.0 implementation roadmap
+
+### P0 — Establish a safe baseline
+- Preserve v8.1 and work only on `v9.0-dev`.
+- Inventory every source unit, DFM, native DLL, exported function, and runtime asset.
+- Record supported Delphi/RAD Studio versions and exact third-party dependencies.
+- Establish Debug/Release Win32 and Win64 build checks.
+- Add a regression checklist for existing StartX features.
+
+### P1 — Stabilize startup and configuration
+- Add typed, defaulted, validated configuration parsing.
+- Add schema versioning and backward-compatible migration from existing `cfg.json`.
+- Add atomic save, backup, and recovery behavior.
+- Fix the `web3d` field mapping.
+- Make startup registration opt-in and reversible.
+- Add structured logging; remove silent exception swallowing.
+
+### P2 — Correct ownership and shutdown
+- Define ownership for custom controls and image objects.
+- Fix image setter/destructor semantics in `TImgButton`.
+- Define ownership of forms and cached images.
+- Centralize hook/timer registration and guaranteed teardown.
+- Make repeated show/hide/close operations idempotent.
+
+### P3 — Modern Dock interaction
+- Centralize Dock item/action models and asset lookup.
+- Improve drag/drop add, reorder, edit, remove, and launch flows without breaking existing configuration.
+- Improve hover, click, animation, tooltip, and keyboard behavior.
+- Preserve current left/right/edge docking and auto-hide features.
+
+### P4 — Windows 10/11 visual modernization
+- Introduce a consistent light/dark theme and system-theme following.
+- Improve rounded surfaces, shadows, icon sizing, spacing, and hover/pressed states.
+- Use Mica on supported Windows 11 builds with a robust fallback.
+- Respect per-monitor DPI and work areas on mixed-scale multi-monitor systems.
+- Provide reduced-motion and high-contrast-safe behavior.
+
+### P5 — Release engineering
+- Remove machine-specific paths and stale deployment entries.
+- Separate source, runtime dependencies, and release artifacts.
+- Add version metadata and changelog discipline for v9.0.
+- Add CI/static checks where a compatible Delphi compiler is available.
+- Publish a reproducible portable package and upgrade notes.
+
+## Acceptance criteria
+
+- Existing v8.1 configuration loads without losing user-defined launch items.
+- Existing core features remain available unless explicitly replaced by an equivalent or better workflow.
+- Missing/corrupt configuration is recovered safely and reported clearly.
+- No automatic startup registration without explicit user consent.
+- No leaked custom-control image resources or orphaned hook/timer registrations in repeated lifecycle tests.
+- Win32 and Win64 Debug/Release builds succeed on the documented Delphi toolchain.
+- Dock placement and sizing remain correct across multiple monitors and mixed DPI.
+- Windows 10 fallback and Windows 11 Mica behavior are both verified.
+- Release package runs on a clean Windows machine without developer-specific paths.
+
+## Audit status and limitations
+
+This is an initial source-level audit of the v8.1 repository, not a completed runtime audit. The current environment can inspect and edit repository text through GitHub but does not have the Delphi compiler, Windows desktop, or the project's native DLL build toolchain. Any change requiring compilation, GUI interaction, hook behavior, or OS integration must be marked pending until verified on Windows with the documented Delphi toolchain.

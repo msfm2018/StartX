@@ -416,6 +416,8 @@ end;
 
 procedure TCfgForm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
+  if FEditing then
+    CancelLauncherEdit;
   form1.node_rebuilder;
   FreeAndNil(close1);
   g_core.nodes.is_configuring := false;
@@ -517,13 +519,17 @@ var
   v: TSettingItem;
   tmp_key: string;
 begin
+  // Reopening the settings window must restore the normal interactive state,
+  // even if it was closed while an edit session was active.
   FEditing := False;
   FEditingKey := '';
   Button1.Caption := '添加';
   Button2.Caption := '编辑所选';
   CheckBox1.Enabled := True;
-  imgEdit1.Enabled := not CheckBox1.Checked;
-  text_edit.Enabled := CheckBox1.Checked;
+  ListView1.Enabled := True;
+  ComboBox1.Enabled := True;
+  imgEdit1.Enabled := CheckBox1.Checked;
+  text_edit.Enabled := not CheckBox1.Checked;
 
   ListView1.Items.Clear;
 

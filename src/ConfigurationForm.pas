@@ -371,7 +371,7 @@ end;
 
 procedure TCfgForm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
-  form1.node_rebuilder(Screen.WorkAreaHeight);
+  form1.node_rebuilder;
   FreeAndNil(close1);
   g_core.nodes.is_configuring := false;
   FreeAndNil(file_map);

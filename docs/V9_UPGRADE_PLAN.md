@@ -76,6 +76,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 
 ### Current static validation
 
+- Added a Windows manual regression matrix in `docs/CONFIG_TEST_CASES.md` covering legacy migration, missing/corrupt files, malformed entries, atomic saves, future schema versions, and startup opt-in/rollback.
 - Reviewed the repository's tracked `bin/cfg.json` legacy sample: four launcher entries and ten config fields; the current parser retains those legacy keys and reads `web3d` independently from `debug`.
 - Checked the changed source files on `v9.0-dev` after committing.
 - These checks are source/static checks only. No Delphi build or Windows GUI/runtime test has been run in this environment.

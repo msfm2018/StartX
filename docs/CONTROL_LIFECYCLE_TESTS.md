@@ -55,3 +55,12 @@ These cases cover the custom controls and side action bar changes. They require 
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.
+
+
+## Side-bar timer and owner teardown regression tests
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| BAR-005 | Close StartX while the side action bar is visible and its 100 ms timer is active. | The main form explicitly destroys the side bar first; timer 10 is stopped, the global `bottomForm` reference is cleared, and no callback touches a destroyed form. |
+| BAR-006 | Repeatedly show and recreate the side bar, then terminate StartX. | Each previous instance stops its timer and clears the global reference during destruction; only the current instance is reachable. |
+| BAR-007 | Trigger a timer tick immediately before side-bar destruction. | The callback checks that the instance is assigned, not destroying, and has an allocated handle before snapping. |

@@ -404,11 +404,7 @@ initialization
   original_task_list := TStringList.Create;
   task_list := TStringList.Create;
 
-  try
-    g_core.nodes.node_size := g_core.json.Config.nodesize;
-  except
-    g_core.nodes.node_size := 64;
-  end;
+  g_core.nodes.node_size := g_core.json.Config.nodesize;
   g_core.nodes.node_gap := Round(g_core.nodes.node_size / 40);
 
 

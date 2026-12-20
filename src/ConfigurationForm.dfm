@@ -288,6 +288,21 @@ object CfgForm: TCfgForm
           TabOrder = 6
           OnClick = Button1Click
         end
+        object Button2: TButton
+          Left = 710
+          Top = 44
+          Width = 100
+          Height = 25
+          Caption = #32534#36753#25152#36873
+          Font.Charset = ANSI_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+          TabOrder = 7
+          OnClick = Button2Click
+        end
         object CheckBoxAutoRun: TCheckBox
           Left = 710
           Top = 80
@@ -300,7 +315,7 @@ object CfgForm: TCfgForm
           Font.Name = 'Tahoma'
           Font.Style = []
           ParentFont = False
-          TabOrder = 7
+          TabOrder = 8
           OnClick = CheckBoxAutoRunClick
         end
       end

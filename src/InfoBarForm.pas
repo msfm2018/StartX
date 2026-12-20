@@ -15,7 +15,6 @@ type
 type
   TbottomForm = class(TForm)
     procedure FormShow(Sender: TObject);
-    destructor Destroy; override;
 
     procedure LVexeinfoMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
@@ -28,6 +27,8 @@ type
     procedure show_aapp(Path, FileName, f1, f2: string);
     procedure PanelDblClick(Sender: TObject);
 
+  public
+    destructor Destroy; override;
   end;
 
 var

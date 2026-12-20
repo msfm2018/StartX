@@ -69,7 +69,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 ### Still pending in P1
 
 - Add schema versioning and explicit migrations.
-- Add a user-facing, reversible startup-registration setting. The existing unconditional registry write in `core/core.pas` has not yet been changed.
+- ~~Add a user-facing, reversible startup-registration setting.~~ Implemented: startup registration is now opt-in from the settings form, and disabling it removes only the registry entry that points to the current executable.
 - Add structured logging and remove remaining silent exception handlers outside the configuration save path.
 - Complete Delphi compiler validation and Windows runtime tests.
 

@@ -161,15 +161,16 @@ procedure TForm1.CalculateAndPositionNodes();
 var
   Node: _node;
   I, NodeCount, NodeSize, NodeGap: Integer;
-  v: TSettingItem;
   ClientCenterY: Integer;
   kys: TDictionary<string, TSettingItem>;
+  keys: TArray<string>;
 begin
 
   NodeSize := g_core.nodes.node_size;
   NodeGap := g_core.nodes.node_gap;
-  NodeCount := g_core.json.Settings.Count;
   kys := g_core.json.Settings;
+  keys := g_core.json.Order.ToArray;
+  NodeCount := Length(keys);
 
 //  ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor)) div 2;
   ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor) / 2);
@@ -180,12 +181,7 @@ begin
 
       if g_core.nodes.Nodes <> nil then
         for Node in g_core.nodes.Nodes do
-        begin
-          kys.TryGetValue(Node.key, v);
-          if not v.Is_path_valid then
-            FreeAndNil(v.memory_image);
           FreeAndNil(Node);
-        end;
       g_core.nodes.Nodes := nil;  // 或 SetLength(..., 0);
 
       const MAX_RATE = 0.5; // 根据您的 Rate11/Rate 逻辑确定最大值
@@ -204,7 +200,6 @@ begin
 
       setlength(g_core.nodes.Nodes, NodeCount);
       I := 0;
-      var keys := kys.keys;
       for var Key in keys do
       begin
         var MValue := kys.Items[Key];
@@ -221,6 +216,7 @@ begin
         with Node do
         begin
 
+          key := Key;
           id := I;
           name := 'node' + I.ToString;
           Top := ClientCenterY;
@@ -732,11 +728,11 @@ begin
 
   NodeSize := g_core.nodes.node_size;
   NodeGap := g_core.nodes.node_gap;
-  NodeCount := g_core.json.Settings.Count;
   kys := g_core.json.Settings;
+  keys := g_core.json.Order.ToArray;
+  NodeCount := Length(keys);
 
   Form1.height := NodeSize + NodeSize div 2 + 130;
-  keys := kys.Keys.ToArray; // 将键集合转换为数组
   ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor)) div 2;
   for I := 0 to NodeCount - 1 do
   begin

@@ -27,6 +27,7 @@ type
     layout: string;
     style: string;
     definestart: string;
+    autorun: string;
   end;
 
   TExclusion = record
@@ -120,6 +121,7 @@ begin
   AddDefaultString(ConfigObj, 'layout', 'left');
   AddDefaultString(ConfigObj, 'style', 'style-1');
   AddDefaultString(ConfigObj, 'definestart', 'true');
+  AddDefaultString(ConfigObj, 'autorun', 'false');
 end;
 
 function get_json_value(const Section, Key: string): string;
@@ -319,6 +321,8 @@ begin
   MySettings.Config.Left := JsonIntegerOrDefault(ConfigObj, 'left', 0);
   MySettings.Config.Top := JsonIntegerOrDefault(ConfigObj, 'top', 0);
   MySettings.Config.nodesize := JsonIntegerOrDefault(ConfigObj, 'nodesize', 68);
+  if (MySettings.Config.nodesize < 24) or (MySettings.Config.nodesize > 256) then
+    MySettings.Config.nodesize := 68;
   MySettings.Config.Shortcut := JsonTextOrDefault(ConfigObj, 'shortcut', '');
   MySettings.Config.translator := JsonTextOrDefault(ConfigObj, 'translator', 'https://fanyi.sogou.com');
   MySettings.Config.definestart := JsonTextOrDefault(ConfigObj, 'definestart', 'true');
@@ -326,6 +330,7 @@ begin
   MySettings.Config.web3d := JsonTextOrDefault(ConfigObj, 'web3d', 'false');
   MySettings.Config.layout := JsonTextOrDefault(ConfigObj, 'layout', 'left');
   MySettings.Config.style := JsonTextOrDefault(ConfigObj, 'style', 'style-1');
+  MySettings.Config.autorun := JsonTextOrDefault(ConfigObj, 'autorun', 'false');
 
   ExclusionObj := EnsureObjectSection(JSONObj, 'exclusion');
   AddDefaultString(ExclusionObj, 'value',

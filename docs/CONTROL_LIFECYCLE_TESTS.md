@@ -27,6 +27,13 @@ These cases cover the custom controls and side action bar changes. They require 
 | BAR-003 | Remove or rename one action-bar image asset, then show the side bar. | The missing panel is logged and skipped; other action panels remain available. |
 | BAR-004 | Trigger side-bar snap behavior, then close/recreate the form. | No timer callback accesses a destroyed form. |
 
+## Form and global ownership
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| OWN-001 | Open and close the configuration form repeatedly, then exit while it is open. | Its temporary file map and optional close button are released once on both close and destruction paths. |
+| OWN-002 | Exit StartX after creating the configuration form and side action bar. | The object map frees its owned configuration form; settings streams are released before the core object; no stale global references remain. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

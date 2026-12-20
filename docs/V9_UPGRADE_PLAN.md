@@ -88,6 +88,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - `TImgButton` now always frees its internally allocated PNG images. Property setters copy image contents instead of replacing owned pointers; the legacy `FreeImage` property remains for DFM compatibility.
 - `TImgPanel` releases its back buffer once; mouse-enter/leave exceptions are logged.
 - `TbottomForm` creates side action panels once per form instance, clears the non-owning panel list on destruction, and stops its timer during teardown. Individual panel creation failures are logged and skipped.
+- The core object map is now a value-owning `TObjectDictionary`; core finalization releases settings streams before freeing the core object. `TCfgForm` releases its temporary file map and optional close button on both close and destruction paths.
 - Added `docs/CONTROL_LIFECYCLE_TESTS.md` with repeat-show, destroy/recreate, image ownership, and timer teardown test cases. Runtime verification remains pending on Windows.
 
 ## v9.0 implementation roadmap

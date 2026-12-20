@@ -961,10 +961,11 @@ begin
 
   HideFromTaskbarAndAltTab(Handle);
 
+  // Register the built-in Start item before constructing the node controls so
+  // the ordered model and the visual node array have the same item count.
+  add_json('startx', 'Start Button.png', 'startx', '开始菜单', True, nil);
   nodeimgload();
   ConfigureLayout();
-
-  add_json('startx', 'Start Button.png', 'startx', '开始菜单', True, nil);
 
   show_side_form();
 

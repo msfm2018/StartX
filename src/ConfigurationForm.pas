@@ -318,6 +318,7 @@ begin
     except
       on CacheError: Exception do
       begin
+        FreeAndNil(NewImage);
         LogMessage('WARN', 'dock.image.cache',
           ImageFileName + ': ' + CacheError.Message);
       end;

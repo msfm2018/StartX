@@ -107,6 +107,26 @@ begin
     Obj.AddPair(Key, TJSONNumber.Create(Value));
 end;
 
+procedure EnsureConfigDefaults(const JSONObj: TJSONObject);
+var
+  ConfigObj: TJSONObject;
+begin
+  ConfigObj := EnsureObjectSection(JSONObj, 'config');
+
+  // Keep the legacy cfg.json field names and value formats for compatibility.
+  AddDefaultString(ConfigObj, 'left', '0');
+  AddDefaultString(ConfigObj, 'top', '0');
+  AddDefaultInteger(ConfigObj, 'nodesize', 68);
+  AddDefaultString(ConfigObj, 'shortcut', '');
+  AddDefaultString(ConfigObj, 'translator', 'https://fanyi.sogou.com');
+  AddDefaultString(ConfigObj, 'debug', 'false');
+  AddDefaultString(ConfigObj, 'web3d', 'false');
+  AddDefaultString(ConfigObj, 'layout', 'left');
+  AddDefaultString(ConfigObj, 'style', 'style-1');
+  AddDefaultString(ConfigObj, 'definestart', 'true');
+  AddDefaultString(ConfigObj, 'autorun', 'false');
+end;
+
 procedure MigrateConfig(const JSONObj: TJSONObject);
 var
   SchemaVersion: Integer;
@@ -130,26 +150,6 @@ begin
   ExistingPair.Free;
   JSONObj.AddPair('schema_version',
     TJSONNumber.Create(CURRENT_CONFIG_SCHEMA_VERSION));
-end;
-
-procedure EnsureConfigDefaults(const JSONObj: TJSONObject);
-var
-  ConfigObj: TJSONObject;
-begin
-  ConfigObj := EnsureObjectSection(JSONObj, 'config');
-
-  // Keep the legacy cfg.json field names and value formats for compatibility.
-  AddDefaultString(ConfigObj, 'left', '0');
-  AddDefaultString(ConfigObj, 'top', '0');
-  AddDefaultInteger(ConfigObj, 'nodesize', 68);
-  AddDefaultString(ConfigObj, 'shortcut', '');
-  AddDefaultString(ConfigObj, 'translator', 'https://fanyi.sogou.com');
-  AddDefaultString(ConfigObj, 'debug', 'false');
-  AddDefaultString(ConfigObj, 'web3d', 'false');
-  AddDefaultString(ConfigObj, 'layout', 'left');
-  AddDefaultString(ConfigObj, 'style', 'style-1');
-  AddDefaultString(ConfigObj, 'definestart', 'true');
-  AddDefaultString(ConfigObj, 'autorun', 'false');
 end;
 
 function get_json_value(const Section, Key: string): string;

@@ -63,6 +63,7 @@ type
     procedure org_board_state;
 
   public
+    destructor Destroy; override;
     FShadowAlpha: Byte; // 阴影透明度 (0-255)
     FShadowColor: TColor; // 阴影颜色
 
@@ -358,12 +359,19 @@ begin
   end;
 end;
 
+destructor TCfgForm.Destroy;
+begin
+  FreeAndNil(file_map);
+  FreeAndNil(close1);
+  inherited;
+end;
+
 procedure TCfgForm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
   form1.node_rebuilder(Screen.WorkAreaHeight);
   FreeAndNil(close1);
   g_core.nodes.is_configuring := false;
-  file_map.Free;
+  FreeAndNil(file_map);
 end;
 
 procedure EnableAcrylicOrMica(AHandle: HWND);

@@ -1,0 +1,48 @@
+# StartX v9.0 Configuration Regression Tests
+
+These cases cover the v9.0 configuration loader, migration, persistence, and startup preference. They are a Windows/Delphi manual test checklist until an automated Delphi test target is available.
+
+## Test environment
+
+- Build the project with the documented Delphi/RAD Studio version.
+- Run each case from a disposable copy of the application directory.
+- Keep a copy of the original `cfg.json` before each test.
+- Verify both the UI result and the resulting JSON/registry state.
+
+## Configuration loading
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| CFG-001 | Start with the existing v8.1 `cfg.json` sample. | All valid launcher items load; existing paths, tooltips, layout, position, shortcut, and node size are retained. |
+| CFG-002 | Remove `cfg.json` and start the application. | Application starts with an empty launcher list and defaults; no startup exception occurs. On orderly exit, a valid schema-versioned file is written. |
+| CFG-003 | Remove one optional config key, such as `translator`. | The documented default is supplied; remaining settings still load. |
+| CFG-004 | Set `nodesize` to a non-integer, zero, a negative number, and a value above 256 in separate runs. | Node size falls back to 68; the Dock remains usable. |
+| CFG-005 | Put one malformed launcher entry beside several valid entries. | Only the malformed entry is skipped; all valid entries remain available. |
+| CFG-006 | Replace the JSON file with invalid JSON or a non-object JSON root. | Original file is preserved as a timestamped `.corrupt-*.bak`; application starts with defaults. |
+| CFG-007 | Make the configuration directory/file unwritable during corrupt-file recovery. | Recovery reports the backup failure and does not overwrite the original file. |
+| CFG-008 | Set `schema_version` to a value greater than the supported version. | Application reports that the configuration is from a newer version; it must not silently downgrade or overwrite it. |
+
+## Configuration persistence
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| CFG-009 | Change node size and Dock position, then exit normally. | Updated values are saved; previous valid file is retained as `cfg.json.bak`. |
+| CFG-010 | Force the temporary-file write or replacement to fail. | User sees a save error; the previous configuration remains intact. |
+| CFG-011 | Repeatedly save configuration. | JSON remains valid; temporary files are cleaned up; backup is refreshed from the previous file. |
+
+## Startup registration
+
+Use a disposable Windows user profile or VM. Inspect only the current-user Run value named `winbaros`.
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| AUT-001 | Start with a legacy config that has no `autorun` field and a Run value pointing to this executable. | Migration defaults to disabled and removes this executable's old automatic registration. |
+| AUT-002 | Enable the settings checkbox. | The current executable is registered under HKCU Run and the `autorun` preference is immediately saved. |
+| AUT-003 | Disable the settings checkbox. | Only the `winbaros` value pointing to the current executable is removed; unrelated values are untouched. |
+| AUT-004 | Deny registry write access. | UI reports the error and restores the checkbox to the actual registry state. |
+| AUT-005 | Make `cfg.json` unwritable while toggling startup. | Registry state is rolled back; the checkbox returns to the previous state and an error is shown. |
+| AUT-006 | Start with `autorun=true` and the matching Run value. | Startup preference remains enabled and is shown as checked in settings. |
+
+## Verification status
+
+The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

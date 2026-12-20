@@ -101,6 +101,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Implemented actual launcher drag-and-drop reordering: drop position selects the new index, the ordered settings model and JSON object are reordered together, and `cfg.json` is saved immediately. Existing image controls are moved in the node array without destroying the active mouse-event sender; failed saves/layout updates roll back the in-memory order and log the failure.
 - Added `GetWindowWorkArea` using `MonitorFromWindow` / `GetMonitorInfo`; centering, top/bottom snapping, DPI rebuilds, and side-bar layout now use the monitor containing StartX rather than the primary monitor's dimensions. Mixed-DPI runtime behavior still needs Windows verification.
 - Missing launcher icon assets are now logged and rendered as empty slots instead of aborting startup; failed `ShellExecute` launches are logged with their return code.
+- The built-in Start item is now registered before node construction, keeping the ordered model and visual node array in sync on first launch when the legacy config has no `startx` entry.
 - Added `docs/DOCK_INTERACTION_TESTS.md` with drag-reorder persistence, blank-background movement, negative-coordinate secondary monitors, and mixed-DPI test cases. Richer editing workflows remain to be implemented; runtime validation is pending.
 
 ## v9.0 implementation roadmap

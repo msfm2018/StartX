@@ -409,6 +409,7 @@ begin
       if NodeCount > 0 then
         Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend;
 
+      UpdateKeyboardFocus;
     except
       on E: Exception do
       begin

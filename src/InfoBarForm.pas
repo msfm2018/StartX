@@ -20,6 +20,7 @@ type
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure wndproc(var Msg: tmessage); override;
   private
+    FDestroying: Boolean;
     into_snap_windows: Boolean;
     ScaleFactor: double;
     FLastOwnerMonitor: HMONITOR;
@@ -109,8 +110,14 @@ begin
 end;
 
 procedure sort_layout(hwnd: hwnd; uMsg, idEvent: UINT; dwTime: DWORD); stdcall;
+var
+  Form: TbottomForm;
 begin
-  bottomForm.snap_top_windows();
+  // Timer callbacks are dispatched on the owning UI thread. Still guard the
+  // global reference because the main form can explicitly destroy this child.
+  Form := bottomForm;
+  if Assigned(Form) and not Form.FDestroying and Form.HandleAllocated then
+    Form.snap_top_windows();
 end;
 
 procedure TbottomForm.snap_top_windows();
@@ -259,8 +266,11 @@ end;
 
 destructor TbottomForm.Destroy;
 begin
+  FDestroying := True;
   if HandleAllocated then
     KillTimer(Handle, 10);
+  if bottomForm = Self then
+    bottomForm := nil;
   if Assigned(pnls) then
     pnls.Clear;
   inherited;
@@ -268,7 +278,8 @@ end;
 
 procedure TbottomForm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
-  KillTimer(Handle, 10);
+  if HandleAllocated then
+    KillTimer(Handle, 10);
 end;
 
 procedure TbottomForm.FormShow(Sender: TObject);
@@ -283,6 +294,7 @@ begin
   caption := 'selfdefinestartmenu';
 
   DoubleBuffered := true;
+  FDestroying := False;
   into_snap_windows := false;
   KillTimer(Handle, 10);
   SetTimer(Handle, 10, 100, @sort_layout);

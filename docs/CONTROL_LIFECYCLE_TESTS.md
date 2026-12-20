@@ -1,0 +1,32 @@
+# StartX v9.0 Control Lifecycle Regression Tests
+
+These cases cover the custom controls and side action bar changes. They require a Windows GUI session and should be run after a Delphi build.
+
+## ImgButton image ownership
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| IMG-001 | Create and destroy many `TImgButton` instances without setting `FreeImage`. | Both internally allocated PNG images are released by the component. |
+| IMG-002 | Load normal and hover images through `Image.LoadFromFile` / `Image1.LoadFromFile`, then destroy the button. | Both images display correctly and are released exactly once. |
+| IMG-003 | Assign an external `TPngImage` through the `Image` property, destroy the button, then use/free the external image. | The component copies image data; the caller retains ownership and no dangling pointer or double-free occurs. |
+| IMG-004 | Repeat IMG-003 with `FreeImage=True` and `False`. | Legacy property values do not change the component's internal ownership behavior. |
+
+## ImgPanel lifecycle
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| PNL-001 | Create and destroy many `TImgPanel` instances. | `FPic`, `FHotPic`, `FTmpPic`, and the back buffer are each released once. |
+| PNL-002 | Move the pointer repeatedly over and out of a panel with normal and hover images. | Images switch and restore correctly; failures are written to the application log. |
+
+## Side action bar lifecycle
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| BAR-001 | Show, hide, and show the side action bar repeatedly. | The six action panels are created once per form instance; repeated Show does not duplicate them. |
+| BAR-002 | Close and recreate the side action bar repeatedly. | The old timer is stopped, old panel references are cleared, and no stale panel pointers are reused. |
+| BAR-003 | Remove or rename one action-bar image asset, then show the side bar. | The missing panel is logged and skipped; other action panels remain available. |
+| BAR-004 | Trigger side-bar snap behavior, then close/recreate the form. | No timer callback accesses a destroyed form. |
+
+## Verification status
+
+The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

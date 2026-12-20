@@ -164,14 +164,17 @@ begin
   end;
 
   Canvas.Lock;
-  if (FBmp <> nil) and (FBmp1 <> nil) then
-  begin
-    if FMouseInControl then
-      Canvas.StretchDraw(Rect(x, y, Width, Height), FBmp)  // ʹ�� StretchDraw ������ͼƬ
-    else
-      Canvas.StretchDraw(Rect(x, y, Width, Height), FBmp1); // ʹ�� StretchDraw ������ͼƬ
+  try
+    if (FBmp <> nil) and (FBmp1 <> nil) then
+    begin
+      if FMouseInControl then
+        Canvas.StretchDraw(Rect(x, y, Width, Height), FBmp)
+      else
+        Canvas.StretchDraw(Rect(x, y, Width, Height), FBmp1);
+    end;
+  finally
+    Canvas.Unlock;
   end;
-  Canvas.Unlock;
 end;
 
 

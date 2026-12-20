@@ -251,9 +251,7 @@ begin
     FreeAndNil(FHotPic);
   if FTmpPic <> nil then
     FreeAndNil(FTmpPic);
-    if G_Buf<>nil then
-    FreeAndNil(G_Buf);
-  G_Buf.Free;;
+  FreeAndNil(G_Buf);
 
     inherited;
 end;

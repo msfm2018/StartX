@@ -10,11 +10,11 @@ object CfgForm: TCfgForm
   Font.Height = -14
   Font.Name = 'Segoe UI'
   Font.Style = []
-  Position = poScreenCenter
   KeyPreview = True
-  OnKeyDown = FormKeyDown
+  Position = poScreenCenter
   OnClose = FormClose
   OnCreate = FormCreate
+  OnKeyDown = FormKeyDown
   OnMouseDown = FormMouseDown
   OnMouseWheel = FormMouseWheel
   OnShow = FormShow
@@ -27,7 +27,6 @@ object CfgForm: TCfgForm
     Align = alClient
     BevelEdges = []
     BevelOuter = bvNone
-    Color = clWhitesmoke
     ParentBackground = False
     TabOrder = 0
     object p1: TPanel
@@ -39,7 +38,6 @@ object CfgForm: TCfgForm
       BevelEdges = []
       BevelOuter = bvNone
       Caption = 'Talk'
-      Color = clWhitesmoke
       Ctl3D = False
       Font.Charset = ANSI_CHARSET
       Font.Color = clWindowText
@@ -79,7 +77,6 @@ object CfgForm: TCfgForm
       Align = alClient
       BevelEdges = []
       BevelOuter = bvNone
-      Color = clWhitesmoke
       ParentBackground = False
       TabOrder = 1
       OnMouseDown = FormMouseDown
@@ -121,7 +118,6 @@ object CfgForm: TCfgForm
         BevelInner = bvNone
         BevelOuter = bvNone
         BorderStyle = bsNone
-        Color = clWhitesmoke
         Columns = <>
         Ctl3D = False
         Font.Charset = ANSI_CHARSET
@@ -340,7 +336,7 @@ object CfgForm: TCfgForm
           Left = 806
           Top = 0
           Width = 14
-          Height = 17
+          Height = 13
           Cursor = crSizeNWSE
           Align = alRight
           AutoSize = True
@@ -359,6 +355,7 @@ object CfgForm: TCfgForm
             B001286602160300FA16C9E9B10252C70000000049454E44AE426082}
           OnMouseDown = Image2MouseDown
           ExplicitLeft = 736
+          ExplicitHeight = 17
         end
       end
     end

@@ -101,35 +101,65 @@ const
   kGetPreferredBrightnessRegKey = 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize';
   kGetPreferredBrightnessRegValue = 'AppsUseLightTheme';
 
+
+  STARTX_DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 function GetWindowWorkArea(const WindowHandle: HWND): TRect;
 var
-  Monitor: HMONITOR;
-  MonitorInfo: TMonitorInfo;
+  Monitor: Vcl.Forms.TMonitor;
 begin
-  Monitor := MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
-  ZeroMemory(@MonitorInfo, SizeOf(MonitorInfo));
-  MonitorInfo.cbSize := SizeOf(MonitorInfo);
-
-  if (Monitor <> 0) and GetMonitorInfo(Monitor, @MonitorInfo) then
-    Exit(MonitorInfo.rcWork);
-
   Result := Rect(0, 0, Screen.Width, Screen.Height);
+
+  Monitor := Screen.MonitorFromWindow(WindowHandle);
+  if Assigned(Monitor) then
+    Result := Monitor.WorkareaRect;
 end;
 
 type
   TGetDpiForWindowFunc = function(hWnd: HWND): UINT; stdcall;
 
-function GetWindowDpiCompat(const WindowHandle: HWND): UINT;
+//function GetWindowDpiCompat(const WindowHandle: HWND): UINT;
+//var
+//  User32Module: HMODULE;
+//  GetDpiForWindowFunc: TGetDpiForWindowFunc;
+//begin
+//  Result := 96;
+//  User32Module := GetModuleHandle('user32.dll');
+//  if User32Module = 0 then
+//    Exit;
+//
+//
+//  GetDpiForWindowFunc :=
+//  TGetDpiForWindowFunc(
+//    GetProcAddress(User32Module, 'GetDpiForWindow')
+//  );
+//  if Assigned(GetDpiForWindowFunc) then
+//  begin
+//    Result := GetDpiForWindowFunc(WindowHandle);
+//    if Result = 0 then
+//      Result := 96;
+//  end;
+//end;
+
+function TForm1.ScaleMetric(const Value: Integer): Integer;
+begin
+  Result := Round(Value * ScaleFactor);
+end;
+    function GetWindowDpiCompat(const WindowHandle: HWND): UINT;
 var
   User32Module: HMODULE;
   GetDpiForWindowFunc: TGetDpiForWindowFunc;
 begin
   Result := 96;
+
   User32Module := GetModuleHandle('user32.dll');
   if User32Module = 0 then
     Exit;
 
-  Pointer(GetDpiForWindowFunc) := GetProcAddress(User32Module, 'GetDpiForWindow');
+  GetDpiForWindowFunc :=
+    TGetDpiForWindowFunc(
+      GetProcAddress(User32Module, 'GetDpiForWindow')
+    );
+
   if Assigned(GetDpiForWindowFunc) then
   begin
     Result := GetDpiForWindowFunc(WindowHandle);
@@ -137,12 +167,6 @@ begin
       Result := 96;
   end;
 end;
-
-function TForm1.ScaleMetric(const Value: Integer): Integer;
-begin
-  Result := Round(Value * ScaleFactor);
-end;
-
 procedure UpdateTheme(hWnd: hWnd);
 var
   Reg: TRegistry;
@@ -158,7 +182,13 @@ begin
       begin
         LightMode := Reg.ReadInteger(kGetPreferredBrightnessRegValue);
         EnableDarkMode := LightMode = 0;
-        DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, @EnableDarkMode, SizeOf(EnableDarkMode));
+       // DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, @EnableDarkMode, SizeOf(EnableDarkMode));
+        DwmSetWindowAttribute(
+  hWnd,
+  STARTX_DWMWA_USE_IMMERSIVE_DARK_MODE,
+  @EnableDarkMode,
+  SizeOf(EnableDarkMode)
+);
       end;
     end;
   finally
@@ -329,7 +359,7 @@ begin
               FreeAndNil(NewImage)
             else
             begin
-              NewImage.Picture.Clear;
+              //NewImage.;
               g_core.ImageCache.Add(ImageFileName, NewImage);
               NewImage := nil;
             end;
@@ -476,7 +506,7 @@ begin
             begin
               LogMessage('WARN', 'dock.image',
                 'Missing in-memory image stream for launcher: ' + Key);
-              Picture.Clear;
+            //  Picture.Clear;
             end;
           end;
 
@@ -1178,7 +1208,8 @@ begin
   // Keep the pure-layout height consistent with full node reconstruction.
   Self.Height := ActualNodeHeight + Round(ActualNodeHeight / 2) +
     MaxHeightIncrease + LabelHeight + 5;
-  ClientCenterY := Round((Self.ClientHeight - ActualNodeHeight)) div 2;
+ // ClientCenterY := Round((Self.ClientHeight - ActualNodeHeight)) div 2;
+  ClientCenterY := (Self.ClientHeight - ActualNodeHeight) div 2;
   NextLeft := NodeGap + ScaleMetric(exptend);
   HasPositionedNode := False;
   for I := 0 to NodeCount - 1 do

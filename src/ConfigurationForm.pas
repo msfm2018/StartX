@@ -70,11 +70,13 @@ type
     procedure EditSelectedLauncher;
     procedure SaveEditedLauncher;
     procedure CancelLauncherEdit;
+    var
     FEditing: Boolean;
     FEditingKey: string;
 
   public
     destructor Destroy; override;
+    var
     FShadowAlpha: Byte; // 阴影透明度 (0-255)
     FShadowColor: TColor; // 阴影颜色
 
@@ -810,8 +812,14 @@ begin
     SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
 
     // Remove the record without freeing memory_image until disk persistence succeeds.
-    if not g_core.json.Settings.Remove(Hash) then
-      raise Exception.Create('Unable to remove the launcher from the settings model');
+  //  if not g_core.json.Settings.Remove(Hash) then
+    //  raise Exception.Create('Unable to remove the launcher from the settings model');
+
+      if not g_core.json.Settings.ContainsKey(Hash) then
+  raise Exception.Create('Unable to locate the launcher in the settings model');
+
+g_core.json.Settings.Remove(Hash);
+
     if ItemIndex >= 0 then
       g_core.json.Order.Delete(ItemIndex);
     del_json_value('settings', Hash);

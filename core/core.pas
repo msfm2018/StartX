@@ -44,6 +44,8 @@ type
     procedure launch_app(const Path: string; param: string = '');
 
     procedure auto_run;
+    procedure set_auto_run(Enabled: Boolean);
+    function is_auto_run_enabled: Boolean;
     procedure init_background(img: TImage; obj: tform; src: string);
     function rate(a, b: double): Double;
     procedure SetClickThrough(form1:TForm;Enable: Boolean);
@@ -176,17 +178,62 @@ end;
 
 procedure t_utils.auto_run;
 begin
-  try
-    var Reg := TRegistry.Create;
-    try
-      Reg.RootKey := HKEY_CURRENT_USER;
-      if Reg.OpenKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run', True) then
-        Reg.WriteString('winbaros', ExpandFileName(ParamStr(0)));
-    finally
-      Reg.Free;
-    end;
-  except
+  set_auto_run(True);
+end;
 
+procedure t_utils.set_auto_run(Enabled: Boolean);
+var
+  Reg: TRegistry;
+  RegisteredPath: string;
+  CurrentPath: string;
+begin
+  CurrentPath := ExpandFileName(ParamStr(0));
+  Reg := TRegistry.Create(KEY_READ or KEY_WRITE);
+  try
+    Reg.RootKey := HKEY_CURRENT_USER;
+
+    if Enabled then
+    begin
+      if not Reg.OpenKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run', True) then
+        raise Exception.Create('Unable to open the current-user startup registry key');
+      Reg.WriteString('winbaros', CurrentPath);
+    end
+    else
+    begin
+      if not Reg.OpenKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run', False) then
+        Exit;
+
+      if Reg.ValueExists('winbaros') then
+      begin
+        RegisteredPath := Reg.ReadString('winbaros');
+        if SameText(ExpandFileName(RegisteredPath), CurrentPath) then
+          Reg.DeleteValue('winbaros');
+      end;
+    end;
+  finally
+    Reg.Free;
+  end;
+end;
+
+function t_utils.is_auto_run_enabled: Boolean;
+var
+  Reg: TRegistry;
+  RegisteredPath: string;
+begin
+  Result := False;
+  Reg := TRegistry.Create(KEY_READ);
+  try
+    Reg.RootKey := HKEY_CURRENT_USER;
+    if not Reg.OpenKeyReadOnly('SOFTWARE\Microsoft\Windows\CurrentVersion\Run') then
+      Exit;
+
+    if Reg.ValueExists('winbaros') then
+    begin
+      RegisteredPath := Reg.ReadString('winbaros');
+      Result := SameText(ExpandFileName(RegisteredPath), ExpandFileName(ParamStr(0)));
+    end;
+  finally
+    Reg.Free;
   end;
 end;
 
@@ -340,7 +387,7 @@ initialization
   g_core.object_map := TDictionary<string, TObject>.Create;
   g_core.object_map.AddOrSetValue('cfgForm', TCfgForm.Create(nil));
 
-  g_core.utils.auto_run;
+  // Startup registration is controlled by the user's explicit preference.
   original_task_list := TStringList.Create;
   task_list := TStringList.Create;
 

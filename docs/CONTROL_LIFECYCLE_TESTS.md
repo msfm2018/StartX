@@ -74,3 +74,11 @@ The source changes have been reviewed and committed to `v9.0-dev`. These cases h
 | MEM-002 | Replace an existing memory-backed launcher with a file-backed record. | The previous memory stream is released; the new record stores no memory stream. |
 | MEM-003 | Update a launcher record while reusing the exact same memory stream pointer. | The stream remains valid and is not freed during replacement. |
 | MEM-004 | Add a launcher whose key does not yet exist. | The new memory stream ownership transfers to the settings record without freeing it. |
+
+## Dock image-cache and launcher image-stream tests
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| MEM-005 | Construct a Dock node for a memory-backed launcher with a valid `memory_image` stream. | The stream is rewound and copied into the node picture; the settings record retains ownership of the stream. |
+| MEM-006 | Construct a Dock node for a memory-backed launcher whose `memory_image` is nil. | The launcher renders as an empty image slot, a `dock.image` warning is logged, and construction of other nodes continues. |
+| MEM-007 | Load two launcher nodes using the same cached image filename, then destroy/rebuild one node. | Each node owns an independent `Picture` copy; rebuilding or destroying a node does not free or mutate the shared cache image. |

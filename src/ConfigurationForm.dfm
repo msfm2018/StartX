@@ -11,6 +11,8 @@ object CfgForm: TCfgForm
   Font.Name = 'Segoe UI'
   Font.Style = []
   Position = poScreenCenter
+  KeyPreview = True
+  OnKeyDown = FormKeyDown
   OnClose = FormClose
   OnCreate = FormCreate
   OnMouseDown = FormMouseDown
@@ -133,6 +135,7 @@ object CfgForm: TCfgForm
         TabOrder = 0
         ViewStyle = vsReport
         OnDblClick = ListView1DblClick
+        OnKeyDown = ListView1KeyDown
         OnResize = ListView1Resize
       end
       object pbottom: TPanel

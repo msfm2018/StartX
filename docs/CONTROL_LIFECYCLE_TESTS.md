@@ -64,3 +64,13 @@ The source changes have been reviewed and committed to `v9.0-dev`. These cases h
 | BAR-005 | Close StartX while the side action bar is visible and its 100 ms timer is active. | The main form explicitly destroys the side bar first; timer 10 is stopped, the global `bottomForm` reference is cleared, and no callback touches a destroyed form. |
 | BAR-006 | Repeatedly show and recreate the side bar, then terminate StartX. | Each previous instance stops its timer and clears the global reference during destruction; only the current instance is reachable. |
 | BAR-007 | Trigger a timer tick immediately before side-bar destruction. | The callback checks that the instance is assigned, not destroying, and has an allocated handle before snapping. |
+
+
+## Memory-backed launcher stream ownership tests
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| MEM-001 | Replace an existing launcher record through `add_json` with a different memory-backed stream. | The new record owns the new stream and the previous stream is released exactly once. |
+| MEM-002 | Replace an existing memory-backed launcher with a file-backed record. | The previous memory stream is released; the new record stores no memory stream. |
+| MEM-003 | Update a launcher record while reusing the exact same memory stream pointer. | The stream remains valid and is not freed during replacement. |
+| MEM-004 | Add a launcher whose key does not yet exist. | The new memory stream ownership transfers to the settings record without freeing it. |

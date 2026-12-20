@@ -22,6 +22,7 @@ type
     ScrollBox1: TScrollBox;
     pbottom: TPanel;
     CheckBox1: TCheckBox;
+    CheckBoxAutoRun: TCheckBox;
     ListView1: TListView;
     pnl_right: TPanel;
     p1: TPanel;
@@ -39,6 +40,7 @@ type
     procedure ScrollBox1MouseEnter(Sender: TObject);
     procedure ScrollBox1MouseLeave(Sender: TObject);
     procedure CheckBox1Click(Sender: TObject);
+    procedure CheckBoxAutoRunClick(Sender: TObject);
     procedure FormMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure ListView1DblClick(Sender: TObject);
     procedure ListView1Resize(Sender: TObject);
@@ -300,6 +302,22 @@ begin
   end;
 end;
 
+procedure TCfgForm.CheckBoxAutoRunClick(Sender: TObject);
+begin
+  try
+    g_core.utils.set_auto_run(CheckBoxAutoRun.Checked);
+    g_core.json.Config.autorun := LowerCase(BoolToStr(CheckBoxAutoRun.Checked, True));
+    set_json_value('config', 'autorun', g_core.json.Config.autorun);
+  except
+    on E: Exception do
+    begin
+      MessageDlg('无法更新开机启动设置。' + sLineBreak + E.Message,
+        mtError, [mbOK], 0);
+      CheckBoxAutoRun.Checked := g_core.utils.is_auto_run_enabled;
+    end;
+  end;
+end;
+
 procedure TCfgForm.ClearInputs;
 begin
   imgEdit1.Text := '';
@@ -445,6 +463,9 @@ begin
   EnableNonClientDpiScaling(Handle);
 
   filedit.Text := '';
+  CheckBoxAutoRun.Checked := g_core.utils.is_auto_run_enabled;
+  g_core.json.Config.autorun := LowerCase(BoolToStr(CheckBoxAutoRun.Checked, True));
+  set_json_value('config', 'autorun', g_core.json.Config.autorun);
   file_map := TDictionary<string, string>.Create;
 
   for tmp_key in g_core.json.Settings.keys do

@@ -36,6 +36,7 @@ type
 
   TMySettings = record
     Settings: TDictionary<string, TSettingItem>;
+    Order: TList<string>;
     Config: TConfig;
     Exclusion: TExclusion;
   end;
@@ -345,6 +346,7 @@ begin
 
   MigrateConfig(JSONObj);
   MySettings.Settings := TDictionary<string, TSettingItem>.Create;
+  MySettings.Order := TList<string>.Create;
   SettingsObj := EnsureObjectSection(JSONObj, 'settings');
 
   // Parse each entry independently. A malformed item must not discard the rest.
@@ -366,7 +368,11 @@ begin
     SettingItem.memory_image := nil;
 
     if (SettingItem.image_file_name <> '') and (SettingItem.FilePath <> '') then
+    begin
+      if not MySettings.Settings.ContainsKey(Key) then
+        MySettings.Order.Add(Key);
       MySettings.Settings.AddOrSetValue(Key, SettingItem);
+    end;
   end;
 
   EnsureConfigDefaults(JSONObj);

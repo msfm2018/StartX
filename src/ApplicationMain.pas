@@ -262,38 +262,59 @@ end;
 procedure TForm1.nodeimgload();
 var
   kys: TDictionary<string, TSettingItem>;
+  ProcessedImages: TDictionary<string, Boolean>;
+  MValue: TSettingItem;
+  Key, ImageFileName, ImagePath: string;
+  NewImage, PreviousImage: TImage;
 begin
-
   kys := g_core.json.Settings;
-
-  var keys := kys.keys;
-  for var Key in keys do
-  begin
-    var MValue := kys.Items[Key];
-    var p: timage;
-    if not g_core.ImageCache.TryGetValue(MValue.image_file_name, p) then
+  ProcessedImages := TDictionary<string, Boolean>.Create;
+  try
+    for Key in g_core.json.Order do
     begin
-      p := TImage.Create(nil);
+      if not kys.TryGetValue(Key, MValue) then
+        Continue;
+
+      ImageFileName := MValue.image_file_name;
+      if (ImageFileName = '') or ProcessedImages.ContainsKey(ImageFileName) then
+        Continue;
+      ProcessedImages.Add(ImageFileName, True);
+
+      ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+        'img' + PathDelim + ImageFileName;
+      NewImage := TImage.Create(nil);
       try
         try
-          p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + MValue.image_file_name);
+          NewImage.Picture.LoadFromFile(ImagePath);
         except
           on E: Exception do
           begin
-            LogMessage('WARN', 'dock.image', MValue.image_file_name + ': ' + E.Message);
-            p.Picture.Clear;
+            // Keep the last known-good cached image if the source is temporarily
+            // unavailable or invalid; otherwise leave the cache empty for fallback.
+            LogMessage('WARN', 'dock.image', ImageFileName + ': ' + E.Message);
+            NewImage.Free;
+            Continue;
           end;
         end;
-        g_core.ImageCache.Add(MValue.image_file_name, p);
-      except
-        p.Free;
-        raise;
+
+        if g_core.ImageCache.TryGetValue(ImageFileName, PreviousImage) then
+        begin
+          g_core.ImageCache.AddOrSetValue(ImageFileName, NewImage);
+          NewImage := nil;
+          PreviousImage.Free;
+        end
+        else
+        begin
+          g_core.ImageCache.Add(ImageFileName, NewImage);
+          NewImage := nil;
+        end;
+      finally
+        NewImage.Free;
       end;
-
-    end
-
+    end;
+  finally
+    ProcessedImages.Free;
   end;
-
 end;
 
 

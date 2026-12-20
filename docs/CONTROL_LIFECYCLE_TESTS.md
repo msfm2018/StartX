@@ -34,6 +34,16 @@ These cases cover the custom controls and side action bar changes. They require 
 | OWN-001 | Open and close the configuration form repeatedly, then exit while it is open. | Its temporary file map and optional close button are released once on both close and destruction paths. |
 | OWN-002 | Exit StartX after creating the configuration form and side action bar. | The object map frees its owned configuration form; settings streams are released before the core object; no stale global references remain. |
 
+## Windows hooks and timers
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| HK-001 | Start StartX with mouse and WinEvent hook installation succeeding. | Hook handles are stored and callbacks behave as before. |
+| HK-002 | Force mouse-hook or WinEvent-hook installation to fail. | Failure is recorded in `log/startx.log`; startup continues without that optional behavior. |
+| HK-003 | Close StartX normally. | Mouse and WinEvent hooks are unregistered; failures are logged. |
+| HK-004 | Show, hide, and destroy the side action bar repeatedly. | Timer 10 is stopped on close/destruction and restarted only when shown. |
+| HK-005 | Exit the process after the external CBT hook has been installed. | Verify the native helper DLL releases its hook on process exit. Its exported interface currently exposes `SetCBTHook` but no confirmed unhook function, so this remains a native-DLL verification item.
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

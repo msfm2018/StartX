@@ -76,6 +76,21 @@ begin
     Result := DefaultValue;
 end;
 
+function EnsureObjectSection(const Root: TJSONObject; const Section: string): TJSONObject;
+var
+  ExistingValue: TJSONValue;
+  ExistingPair: TJSONPair;
+begin
+  ExistingValue := Root.GetValue(Section);
+  if ExistingValue is TJSONObject then
+    Exit(TJSONObject(ExistingValue));
+
+  ExistingPair := Root.RemovePair(Section);
+  ExistingPair.Free;
+  Result := TJSONObject.Create;
+  Root.AddPair(Section, Result);
+end;
+
 procedure AddDefaultString(const Obj: TJSONObject; const Key, Value: string);
 begin
   if not Assigned(Obj.GetValue(Key)) then
@@ -92,12 +107,7 @@ procedure EnsureConfigDefaults(const JSONObj: TJSONObject);
 var
   ConfigObj: TJSONObject;
 begin
-  ConfigObj := JSONObj.GetValue('config') as TJSONObject;
-  if not Assigned(ConfigObj) then
-  begin
-    ConfigObj := TJSONObject.Create;
-    JSONObj.AddPair('config', ConfigObj);
-  end;
+  ConfigObj := EnsureObjectSection(JSONObj, 'config');
 
   // Keep the legacy cfg.json field names and value formats for compatibility.
   AddDefaultString(ConfigObj, 'left', '0');
@@ -120,9 +130,11 @@ begin
   if not Assigned(g_jsonobj) then
     Exit;
 
-  SectionObj := g_jsonobj.GetValue(Section) as TJSONObject;
-  if Assigned(SectionObj) then
+  if g_jsonobj.GetValue(Section) is TJSONObject then
+  begin
+    SectionObj := TJSONObject(g_jsonobj.GetValue(Section));
     Result := JsonTextOrDefault(SectionObj, Key, '');
+  end;
 end;
 
 procedure set_json_value(const Section, Key, Value: string);
@@ -133,12 +145,7 @@ begin
   if not Assigned(g_jsonobj) then
     Exit;
 
-  SectionObj := g_jsonobj.GetValue(Section) as TJSONObject;
-  if not Assigned(SectionObj) then
-  begin
-    SectionObj := TJSONObject.Create;
-    g_jsonobj.AddPair(Section, SectionObj);
-  end;
+  SectionObj := EnsureObjectSection(g_jsonobj, Section);
 
   ExistingPair := SectionObj.RemovePair(Key);
   ExistingPair.Free;
@@ -153,9 +160,9 @@ begin
   if not Assigned(g_jsonobj) then
     Exit;
 
-  SectionObj := g_jsonobj.GetValue(Section) as TJSONObject;
-  if not Assigned(SectionObj) then
+  if not (g_jsonobj.GetValue(Section) is TJSONObject) then
     Exit;
+  SectionObj := TJSONObject(g_jsonobj.GetValue(Section));
 
   ExistingPair := SectionObj.RemovePair(Key);
   ExistingPair.Free;
@@ -189,12 +196,7 @@ begin
   if not Assigned(g_jsonobj) then
     Exit;
 
-  ConfigObj := g_jsonobj.GetValue('config') as TJSONObject;
-  if not Assigned(ConfigObj) then
-  begin
-    ConfigObj := TJSONObject.Create;
-    g_jsonobj.AddPair('config', ConfigObj);
-  end;
+  ConfigObj := EnsureObjectSection(g_jsonobj, 'config');
 
   ExistingPair := ConfigObj.RemovePair(Field);
   ExistingPair.Free;
@@ -291,12 +293,7 @@ begin
 
   MySettings.Settings := TDictionary<string, TSettingItem>.Create;
 
-  SettingsObj := JSONObj.GetValue('settings') as TJSONObject;
-  if not Assigned(SettingsObj) then
-  begin
-    SettingsObj := TJSONObject.Create;
-    JSONObj.AddPair('settings', SettingsObj);
-  end;
+  SettingsObj := EnsureObjectSection(JSONObj, 'settings');
 
   // Parse each entry independently. A malformed item must not discard the rest.
   for Pair in SettingsObj do
@@ -330,12 +327,7 @@ begin
   MySettings.Config.layout := JsonTextOrDefault(ConfigObj, 'layout', 'left');
   MySettings.Config.style := JsonTextOrDefault(ConfigObj, 'style', 'style-1');
 
-  ExclusionObj := JSONObj.GetValue('exclusion') as TJSONObject;
-  if not Assigned(ExclusionObj) then
-  begin
-    ExclusionObj := TJSONObject.Create;
-    JSONObj.AddPair('exclusion', ExclusionObj);
-  end;
+  ExclusionObj := EnsureObjectSection(JSONObj, 'exclusion');
   AddDefaultString(ExclusionObj, 'value',
     'TextInputHost.exe,ApplicationFrameHost.exe,WinBarOS.exe,SystemSettings.exe');
   MySettings.Exclusion.Value := JsonTextOrDefault(ExclusionObj, 'value', '');

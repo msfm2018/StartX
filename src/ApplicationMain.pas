@@ -1195,6 +1195,7 @@ var
   ImageFileName: string;
   ImagePath: string;
   DisplayName: string;
+  NormalizedTarget: string;
   CachedImage: TImage;
 begin
   Result := False;
@@ -1212,7 +1213,12 @@ begin
       SameText(ExistingItem.FilePath, FilePath) then
       Exit;
 
-  Key := THashMD5.GetHashString(LowerCase(ExpandFileName(FilePath)));
+  if (LowerCase(Copy(FilePath, 1, 7)) = 'http://') or
+    (LowerCase(Copy(FilePath, 1, 8)) = 'https://') then
+    NormalizedTarget := LowerCase(FilePath)
+  else
+    NormalizedTarget := LowerCase(ExpandFileName(FilePath));
+  Key := THashMD5.GetHashString(NormalizedTarget);
   if g_core.json.Settings.ContainsKey(Key) then
     Exit;
 

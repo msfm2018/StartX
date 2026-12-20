@@ -3,7 +3,7 @@ unit ImgPanel;
 interface
 
 uses
-    Types, ExtCtrls, Windows, Messages, Graphics, Controls, Classes, SysUtils;
+    Types, ExtCtrls, Windows, Messages, Graphics, Controls, Classes, SysUtils, u_log;
 type
      ttimenotify = procedure of object;
     TImgPanel = class(TCustomPanel)
@@ -188,6 +188,8 @@ begin
       end;
     end;
   except
+    on E: Exception do
+      LogMessage('WARN', 'imgpanel.mouseenter', E.Message);
   end;
 
 end;
@@ -204,6 +206,8 @@ begin
         Pic.Assign(FTmpPic);
     end;
   except
+    on E: Exception do
+      LogMessage('WARN', 'imgpanel.mouseleave', E.Message);
   end;
 
 end;

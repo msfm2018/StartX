@@ -390,8 +390,11 @@ initialization
     g_core.utils.set_auto_run(SameText(g_core.json.Config.autorun, 'true'));
   except
     on E: Exception do
+    begin
+      LogMessage('ERROR', 'startup.autorun', E.Message);
       MessageBox(0, PChar('Unable to update the startup preference: ' + E.Message),
         'StartX', MB_OK or MB_ICONWARNING);
+    end;
   end;
 
   g_core.object_map := TDictionary<string, TObject>.Create;

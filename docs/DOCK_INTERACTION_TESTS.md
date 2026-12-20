@@ -39,6 +39,15 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-031 | Rebuild the Dock layout while keyboard mode is active (for example, change DPI or node size). | The focus outline remains aligned with the same focused launcher where possible and does not point to a freed image control. |
 | DCK-032 | Start another application that already registers `Ctrl+Shift+B`, then launch StartX. | If the global hotkey cannot be registered, StartX logs a warning and continues to work with mouse input and the existing `Ctrl+B` shortcut.
 
+## Rebuild transient-state and focus-frame lifecycle
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| DCK-041 | Rebuild nodes through startup, file-drop refresh, or another direct `CalculateAndPositionNodes` caller while a launcher tooltip is visible. | Hover state, tooltip text, and label visibility are cleared before old controls are freed; no stale tooltip remains. |
+| DCK-042 | Keep keyboard navigation active and force the focused array slot to be nil during a partial layout. | The focus frame is hidden rather than left at the bounds of a previous launcher; no nil node is dereferenced. |
+| DCK-043 | Exit StartX while keyboard navigation is active and a focus frame exists. | The focus frame is explicitly hidden and freed, keyboard/drag/hover transient state is reset, and Dock node controls are released once. |
+| DCK-044 | Rebuild an empty Dock after removing all launchers. | The Dock width is reset to the defined empty-state minimum instead of retaining the previous populated width. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

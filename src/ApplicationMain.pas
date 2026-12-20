@@ -701,6 +701,11 @@ end;
 
 procedure TForm1.FormMouseLeave(Sender: TObject);
 begin
+  if FKeyboardMode then
+  begin
+    g_core.utils.SetClickThrough(Form1, False);
+    Exit;
+  end;
   if fpTop in FormPosition then
     g_core.utils.SetClickThrough(Form1,true)
   else
@@ -976,6 +981,12 @@ begin
       FormPosition := [];
       g_core.utils.SetTaskbarAutoHide(False);
     end;
+
+    if FKeyboardMode then
+    begin
+      g_core.utils.SetClickThrough(Self, False);
+      UpdateKeyboardFocus;
+    end;
   finally
     finish_layout := True;
   end;
@@ -1061,6 +1072,7 @@ begin
   if NodeCount > 0 then
     Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend;
 
+  UpdateKeyboardFocus;
 end;
 
 procedure TForm1.adjust_node_layout;

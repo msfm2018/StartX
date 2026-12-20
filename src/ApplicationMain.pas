@@ -148,8 +148,21 @@ begin
     if not g_core.ImageCache.TryGetValue(MValue.image_file_name, p) then
     begin
       p := TImage.Create(nil);
-      p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + MValue.image_file_name);
-      g_core.ImageCache.Add(MValue.image_file_name, p);
+      try
+        try
+          p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + MValue.image_file_name);
+        except
+          on E: Exception do
+          begin
+            LogMessage('WARN', 'dock.image', MValue.image_file_name + ': ' + E.Message);
+            p.Picture.Clear;
+          end;
+        end;
+        g_core.ImageCache.Add(MValue.image_file_name, p);
+      except
+        p.Free;
+        raise;
+      end;
 
     end
 

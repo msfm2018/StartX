@@ -98,6 +98,7 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Assigned each Dock node its configuration key and removed an unsafe rebuild path that looked up an unset key and could free an uninitialized/stale memory-stream pointer.
 - Corrected launch behavior: an existing target window is brought forward without also launching another process; unavailable targets are launched. Repeated clicks are no longer blocked by a stale last-click name.
 - Added a system drag threshold and mouse-up state reset so small pointer jitter remains a click while deliberate dragging can still move the Dock.
+- Missing launcher icon assets are now logged and rendered as empty slots instead of aborting startup; failed `ShellExecute` launches are logged with their return code.
 - Added `docs/DOCK_INTERACTION_TESTS.md`. Drag/drop reordering and richer editing workflows remain to be implemented; runtime validation is pending.
 
 ## v9.0 implementation roadmap

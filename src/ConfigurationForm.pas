@@ -56,6 +56,7 @@ type
   private
     file_map: TDictionary<string, string>;
     procedure AddFileInfoToJson(const Key, ImageFileName, FilePath, ToolTip: string);
+    procedure CommitNewLauncher(const Key, ImageFileName, ImagePath, TargetPath, ToolTip: string);
     procedure ClearInputs;
     procedure RemoveSelectedLauncher;
     procedure PanelMouseEnter(Sender: TObject);
@@ -141,44 +142,25 @@ end;
 
 procedure TCfgForm.PanelDblClick(Sender: TObject);
 var
-  key1, key2: string;
-  Hash, imgpath: string;
+  Key1, TargetPath, Hash, ImagePath: string;
 begin
-  key1 := SaveAppIconAsPng(TImgPanel(Sender).extendB);
+  Key1 := SaveAppIconAsPng(TImgPanel(Sender).extendB);
+  TargetPath := TImgPanel(Sender).extendB;
+  if (Key1 = '') or (TargetPath = '') then
+    Exit;
 
-  key2 := TImgPanel(Sender).extendb;
-
-  if (key1 <> '') and (key2 <> '') then
-  begin
-    g_core.utils.CopyFileToFolder(key1, ExtractFilePath(ParamStr(0)) + 'img');
-
-    Hash := THashMD5.GetHashString(ExtractFileName(key1));
-    imgpath := key1;
-
-    if file_map.TryAdd(Hash, Format('%s,%s,%s', [ExtractFileName(key1), imgpath, TImgPanel(Sender).extendA])) then
-    begin
-      AddFileInfoToJson(Hash, ExtractFileName(key1), key2, TImgPanel(Sender).extendA);
-
-      with ListView1.Items.Add do
-      begin
-        Caption := ExtractFileName(key1);  // 文件名
-        SubItems.Add(Trim(TImgPanel(Sender).extendA));  // 工具提示
-      end;
-
-      ClearInputs;
-    end;
-
-    var p: timage;
-    if not g_core.ImageCache.TryGetValue(ExtractFileName(key1), p) then
-    begin
-      p := TImage.Create(nil);
-      p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + ExtractFileName(key1));
-      g_core.ImageCache.Add(ExtractFileName(key1), p);
-
-    end
-
+  ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+    'img\\' + ExtractFileName(Key1);
+  g_core.utils.CopyFileToFolder(Key1, ExtractFilePath(ParamStr(0)) + 'img');
+  Hash := THashMD5.GetHashString(ExtractFileName(Key1));
+  try
+    CommitNewLauncher(Hash, ExtractFileName(Key1), ImagePath, TargetPath,
+      TImgPanel(Sender).extendA);
+    ClearInputs;
+  except
+    on E: Exception do
+      MessageDlg('添加启动项失败：' + E.Message, mtError, [mbOK], 0);
   end;
-
 end;
 
 procedure TCfgForm.translateDblClick(Sender: TObject);
@@ -204,89 +186,53 @@ end;
 
 procedure TCfgForm.Buttoaction_translatoradd(Sender: TObject);
 var
-  key1, key2, Hash, imgpath: string;
-  utf8Text, ansi_path: PAnsiChar;
+  Key1, TargetPath, Hash, ImagePath: string;
+  Utf8Text, AnsiPath: PAnsiChar;
 begin
-  if CheckBox1.Checked then
-  begin
-    key1 := Trim(imgEdit1.Text);
-    key2 := Trim(filedit.Text);
-    if (key1 <> '') and (key2 <> '') then
+  try
+    TargetPath := Trim(filedit.Text);
+    if TargetPath = '' then
+      raise Exception.Create('文件路径不能为空。');
+
+    if CheckBox1.Checked then
     begin
-      g_core.utils.CopyFileToFolder(key1, ExtractFilePath(ParamStr(0)) + 'img');
+      Key1 := Trim(imgEdit1.Text);
+      if Key1 = '' then
+        raise Exception.Create('请选择图标文件。');
 
-      Hash := THashMD5.GetHashString(ExtractFileName(key1));
-      imgpath := ExtractFilePath(ParamStr(0)) + 'img\' + ExtractFileName(key1);
+      Key1 := ExtractFileName(Key1);
+      Hash := THashMD5.GetHashString(Key1);
+      if file_map.ContainsKey(Hash) or g_core.json.Settings.ContainsKey(Hash) then
+        raise Exception.Create('该图标对应的启动项已经存在。');
 
-      if file_map.TryAdd(Hash, Format('%s,%s,%s', [ExtractFileName(key1), imgpath, Trim(tip.Text)])) then
-      begin
-        AddFileInfoToJson(Hash, ExtractFileName(key1), key2, tip.Text);
-
-
-        // 使用 ListView 添加数据
-        with ListView1.Items.Add do
-        begin
-          Caption := ExtractFileName(key1);  // 文件名
-          SubItems.Add(Trim(tip.Text));       // 工具提示
-        end;
-
-        ClearInputs;
-      end;
-
-      var p: timage;
-      if not g_core.ImageCache.TryGetValue(ExtractFileName(key1), p) then
-      begin
-        p := TImage.Create(nil);
-        p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + ExtractFileName(key1));
-        g_core.ImageCache.Add(ExtractFileName(key1), p);
-
-      end
-
-    end;
-  end
-  else
-  begin
-    if (Trim(text_edit.Text) <> '') and (Trim(filedit.Text) <> '') then
+      g_core.utils.CopyFileToFolder(Trim(imgEdit1.Text),
+        ExtractFilePath(ParamStr(0)) + 'img');
+      ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+        'img\\' + Key1;
+    end
+    else
     begin
-      imgpath := ExtractFilePath(ParamStr(0)) + 'img\' + FormatDateTime('yyyymmddhhnnsszzz', Now) + '.png';
+      if Trim(text_edit.Text) = '' then
+        raise Exception.Create('文字图标内容不能为空。');
 
-      utf8Text := PAnsiChar(UTF8Encode(Trim(text_edit.Text)));
-
-      ansi_path := PAnsiChar(UTF8Encode(imgpath));
+      ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+        'img\\' + FormatDateTime('yyyymmddhhnnsszzz', Now) + '.png';
+      Utf8Text := PAnsiChar(UTF8Encode(Trim(text_edit.Text)));
+      AnsiPath := PAnsiChar(UTF8Encode(ImagePath));
       if ComboBox1.Text = '图标样式1' then
-        write_png_with_text(ansi_path, utf8Text, 2)
+        write_png_with_text(AnsiPath, Utf8Text, 2)
       else
-        write_png_with_text(ansi_path, utf8Text, 1);
-
-      key1 := ExtractFileName(imgpath);
-      Hash := THashMD5.GetHashString(key1);
-
-      if file_map.TryAdd(Hash, Format('%s,%s,%s', [key1, imgpath, Trim(tip.Text)])) then
-      begin
-        AddFileInfoToJson(Hash, key1, Trim(filedit.Text), tip.Text);
-
-         // 使用 ListView 添加数据
-        with ListView1.Items.Add do
-        begin
-          Caption := key1;  // 文件名
-          SubItems.Add(Trim(tip.Text));  // 工具提示
-        end;
-
-        ClearInputs;
-      end;
-
-      var p: timage;
-      if not g_core.ImageCache.TryGetValue(key1, p) then
-      begin
-        p := TImage.Create(nil);
-        p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + key1);
-        g_core.ImageCache.Add(key1, p);
-
-      end
-
+        write_png_with_text(AnsiPath, Utf8Text, 1);
+      Key1 := ExtractFileName(ImagePath);
     end;
-  end;
 
+    Hash := THashMD5.GetHashString(Key1);
+    CommitNewLauncher(Hash, Key1, ImagePath, TargetPath, Trim(tip.Text));
+    ClearInputs;
+  except
+    on E: Exception do
+      MessageDlg('添加启动项失败：' + E.Message, mtError, [mbOK], 0);
+  end;
 end;
 
 procedure TCfgForm.Button1Click(Sender: TObject);
@@ -308,6 +254,87 @@ end;
 procedure TCfgForm.AddFileInfoToJson(const Key, ImageFileName, FilePath, ToolTip: string);
 begin
   add_json(Key, ImageFileName, FilePath, ToolTip, True, nil);
+end;
+
+procedure TCfgForm.CommitNewLauncher(const Key, ImageFileName, ImagePath,
+  TargetPath, ToolTip: string);
+var
+  NewImage: TImage;
+  SettingsObj: TJSONObject;
+  ListItem: TListItem;
+  ModelTouched, JsonTouched, FileMapTouched, ListTouched, CacheAdded: Boolean;
+begin
+  NewImage := nil;
+  ListItem := nil;
+  ModelTouched := False;
+  JsonTouched := False;
+  FileMapTouched := False;
+  ListTouched := False;
+  CacheAdded := False;
+
+  if file_map.ContainsKey(Key) or g_core.json.Settings.ContainsKey(Key) then
+    raise Exception.Create('该启动项已经存在。');
+
+  try
+    if not Assigned(g_jsonobj) or
+      not (g_jsonobj.GetValue('settings') is TJSONObject) then
+      raise Exception.Create('The launcher settings JSON section is missing');
+    SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
+
+    // Validate/load the icon before changing either configuration model.
+    if not g_core.ImageCache.ContainsKey(ImageFileName) then
+    begin
+      NewImage := TImage.Create(nil);
+      NewImage.Picture.LoadFromFile(ImagePath);
+    end;
+
+    ModelTouched := True;
+    AddFileInfoToJson(Key, ImageFileName, TargetPath, ToolTip);
+
+    JsonTouched := True;
+    add_or_update(SettingsObj, Key, ImageFileName, TargetPath, ToolTip);
+
+    FileMapTouched := True;
+    file_map.Add(Key, Format('%s,%s,%s',
+      [ImageFileName, TargetPath, ToolTip]));
+
+    ListItem := ListView1.Items.Add;
+    ListTouched := True;
+    ListItem.Caption := ImageFileName;
+    ListItem.SubItems.Add(Trim(ToolTip));
+
+    if Assigned(NewImage) then
+    begin
+      g_core.ImageCache.Add(ImageFileName, NewImage);
+      NewImage := nil;
+      CacheAdded := True;
+    end;
+
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+  except
+    on E: Exception do
+    begin
+      if ListTouched and Assigned(ListItem) then
+        ListItem.Delete;
+      if CacheAdded then
+      begin
+        if g_core.ImageCache.TryGetValue(ImageFileName, NewImage) then
+        begin
+          g_core.ImageCache.Remove(ImageFileName);
+          NewImage.Free;
+        end;
+      end;
+      FreeAndNil(NewImage);
+      if FileMapTouched then
+        file_map.Remove(Key);
+      if JsonTouched then
+        del_json_value('settings', Key);
+      if ModelTouched then
+        remove_json(Key);
+      LogMessage('ERROR', 'settings.launcher.add', E.Message);
+      raise;
+    end;
+  end;
 end;
 
 procedure TCfgForm.CheckBox1Click(Sender: TObject);

@@ -51,3 +51,14 @@ The source changes have been reviewed and committed to `v9.0-dev`. These cases h
 | DCK-033 | Remove all launchers or trigger a layout timer tick while the node array is empty. | Smooth layout exits safely; no access to index -1 and no exception. |
 | DCK-034 | Trigger pure layout while the ordered settings list and visual node array temporarily have different lengths. | Layout processes only the available node range and does not index beyond the array. Missing settings keys are skipped safely. |
 | DCK-035 | Rebuild Dock nodes while a launcher is hovered or being dragged. | Hover, pressed-key, drag, and keyboard-focus references are cleared before old node controls are freed; no stale node pointer is reused. |
+
+
+## Dock reorder transaction and partial-array safety
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| DCK-036 | Attempt launcher drag reorder while the visual node array length differs from the persisted launcher order. | Reorder is rejected before changing either order; a warning is logged and no invalid index is accessed. |
+| DCK-037 | Attempt launcher drag reorder when a node is nil or its key does not match the corresponding order entry. | Reorder is rejected without dereferencing the missing node or applying an index-based move to an inconsistent array. |
+| DCK-038 | Run pure layout with a nil node in the visual array. | Layout skips the missing node, positions subsequent valid nodes from the last valid position, and computes a valid width. |
+| DCK-039 | Run pure layout with no valid nodes. | Dock uses the minimum empty-state width and does not dereference a previous node. |
+| DCK-040 | Force an exception after a reorder has begun and exercise rollback. | In-memory order and node keys/IDs are restored where possible; any rollback-save failure is logged and requires checking the on-disk configuration. |

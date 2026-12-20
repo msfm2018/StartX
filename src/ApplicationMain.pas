@@ -292,7 +292,7 @@ begin
             // Keep the last known-good cached image if the source is temporarily
             // unavailable or invalid; otherwise leave the cache empty for fallback.
             LogMessage('WARN', 'dock.image', ImageFileName + ': ' + E.Message);
-            NewImage.Free;
+            FreeAndNil(NewImage);
             Continue;
           end;
         end;

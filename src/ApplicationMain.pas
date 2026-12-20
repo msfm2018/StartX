@@ -177,7 +177,11 @@ begin
 
   Node := g_core.nodes.Nodes[FKeyboardIndex];
   if not Assigned(Node) then
+  begin
+    if Assigned(FKeyboardFocus) then
+      FKeyboardFocus.Visible := False;
     Exit;
+  end;
 
   if not Assigned(FKeyboardFocus) then
   begin
@@ -352,8 +356,16 @@ begin
       // callbacks must never retain a pointer to a freed launcher node.
       node_at_cursor := nil;
       FPressedNodeKey := '';
+      FDragStartPoint := Point(0, 0);
       FDragMoved := False;
       EventDef.isLeftClick := False;
+
+      // Hover text belongs to the old node controls. Clear it for every
+      // rebuild path, not only node_rebuilder, before those controls are freed.
+      hoverLabel := False;
+      gdraw_text := '';
+      if Assigned(Label1) then
+        Label1.Visible := False;
 
       if Assigned(FKeyboardFocus) then
         FKeyboardFocus.Visible := False;
@@ -459,7 +471,9 @@ begin
       end;
 
       if NodeCount > 0 then
-        Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend;
+        Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend
+      else
+        Self.Width := NodeGap + (2 * exptend);
 
       UpdateKeyboardFocus;
     except
@@ -1403,6 +1417,23 @@ begin
     on E: Exception do
       LogMessage('ERROR', 'config.serialize', E.Message);
   end;
+
+  if Assigned(FKeyboardFocus) then
+  begin
+    FKeyboardFocus.Visible := False;
+    FreeAndNil(FKeyboardFocus);
+  end;
+  FKeyboardMode := False;
+  FKeyboardIndex := -1;
+  node_at_cursor := nil;
+  FPressedNodeKey := '';
+  FDragStartPoint := Point(0, 0);
+  FDragMoved := False;
+  EventDef.isLeftClick := False;
+  hoverLabel := False;
+  gdraw_text := '';
+  if Assigned(Label1) then
+    Label1.Visible := False;
 
   if g_core.nodes.Nodes <> nil then
   begin

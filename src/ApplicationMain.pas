@@ -395,8 +395,20 @@ begin
           end
           else
           begin
-            MValue.memory_image.Position := 0;
-            Picture.LoadFromStream(MValue.memory_image);
+            // A memory-backed launcher must always carry its image stream.
+            // Treat a missing stream as a broken item rather than dereferencing nil
+            // and aborting construction of every Dock node.
+            if Assigned(MValue.memory_image) then
+            begin
+              MValue.memory_image.Position := 0;
+              Picture.LoadFromStream(MValue.memory_image);
+            end
+            else
+            begin
+              LogMessage('WARN', 'dock.image',
+                'Missing in-memory image stream for launcher: ' + Key);
+              Picture.Clear;
+            end;
           end;
 
           Stretch := true;

@@ -60,15 +60,16 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 ### Completed in the current development branch
 
 - Fixed the `web3d` / `debug` field mapping in `core/u_json.pas`.
-- Added defaults for missing configuration sections and legacy keys while retaining the existing `cfg.json` field names and value formats.
+- Added schema version 1 migration for legacy `cfg.json`, plus defaults for missing configuration sections and keys while retaining existing field names and value formats.
 - Parse each launcher entry independently; malformed entries are skipped without aborting the remaining entries.
 - Recover a malformed JSON file by preserving it as a timestamped `.corrupt-*.bak` file and starting from a default configuration. If the backup cannot be created, startup reports the failure rather than overwriting the original.
 - Save through a same-directory temporary file and atomic Windows file replacement; retain the previous file as `cfg.json.bak`.
 - Report configuration save failures to the user instead of silently swallowing the exception.
+- Apply startup-registration changes immediately to both the registry and configuration file; roll back the registry state if persistence fails.
 
 ### Still pending in P1
 
-- Add schema versioning and explicit migrations.
+- ~~Add schema versioning and explicit migrations.~~ Schema version 1 is now added during load; future-version files are rejected rather than silently downgraded. Further migrations remain incremental.
 - ~~Add a user-facing, reversible startup-registration setting.~~ Implemented: startup registration is now opt-in from the settings form, and disabling it removes only the registry entry that points to the current executable.
 - Add structured logging and remove remaining silent exception handlers outside the configuration save path.
 - Complete Delphi compiler validation and Windows runtime tests.

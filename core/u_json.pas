@@ -54,6 +54,9 @@ procedure SaveJSONToFile(const FileName: string; const JSONObject: TJSONObject);
 
 implementation
 
+const
+  CURRENT_CONFIG_SCHEMA_VERSION = 1;
+
 function JsonTextOrDefault(const Obj: TJSONObject; const Key, DefaultValue: string): string;
 var
   Value: TJSONValue;
@@ -102,6 +105,31 @@ procedure AddDefaultInteger(const Obj: TJSONObject; const Key: string; Value: In
 begin
   if not Assigned(Obj.GetValue(Key)) then
     Obj.AddPair(Key, TJSONNumber.Create(Value));
+end;
+
+procedure MigrateConfig(const JSONObj: TJSONObject);
+var
+  SchemaVersion: Integer;
+  ExistingPair: TJSONPair;
+begin
+  SchemaVersion := JsonIntegerOrDefault(JSONObj, 'schema_version', 0);
+  if SchemaVersion > CURRENT_CONFIG_SCHEMA_VERSION then
+    raise Exception.CreateFmt(
+      'This configuration was created by a newer StartX version (schema %d).',
+      [SchemaVersion]);
+
+  if SchemaVersion < 1 then
+  begin
+    // Version 1 introduces safe defaults and explicit opt-in startup registration.
+    EnsureObjectSection(JSONObj, 'settings');
+    EnsureConfigDefaults(JSONObj);
+    EnsureObjectSection(JSONObj, 'exclusion');
+  end;
+
+  ExistingPair := JSONObj.RemovePair('schema_version');
+  ExistingPair.Free;
+  JSONObj.AddPair('schema_version',
+    TJSONNumber.Create(CURRENT_CONFIG_SCHEMA_VERSION));
 end;
 
 procedure EnsureConfigDefaults(const JSONObj: TJSONObject);
@@ -293,6 +321,7 @@ begin
   if not Assigned(JSONObj) then
     raise Exception.Create('Cannot parse an empty configuration object');
 
+  MigrateConfig(JSONObj);
   MySettings.Settings := TDictionary<string, TSettingItem>.Create;
 
   SettingsObj := EnsureObjectSection(JSONObj, 'settings');

@@ -82,3 +82,12 @@ The source changes have been reviewed and committed to `v9.0-dev`. These cases h
 | MEM-005 | Construct a Dock node for a memory-backed launcher with a valid `memory_image` stream. | The stream is rewound and copied into the node picture; the settings record retains ownership of the stream. |
 | MEM-006 | Construct a Dock node for a memory-backed launcher whose `memory_image` is nil. | The launcher renders as an empty image slot, a `dock.image` warning is logged, and construction of other nodes continues. |
 | MEM-007 | Load two launcher nodes using the same cached image filename, then destroy/rebuild one node. | Each node owns an independent `Picture` copy; rebuilding or destroying a node does not free or mutate the shared cache image. |
+
+## Launcher image-cache refresh and invalidation tests
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| IMG-005 | Delete the only launcher that references an image filename. | After the configuration save succeeds, the unused image is removed from `ImageCache` and freed once; existing node pictures remain valid because they own copies. |
+| IMG-006 | Keep a second launcher referencing the same image filename, then delete the first launcher. | The shared cache entry remains available while at least one settings record still references that filename. |
+| IMG-007 | Delete a launcher, then add a different PNG using the same filename. | The add flow loads the newly copied PNG and replaces the stale cache entry only after `cfg.json` is saved; the rebuilt Dock displays the new image. |
+| IMG-008 | Force cache insertion to fail after the configuration save. | The new image object is released, a `dock.image.cache` warning is logged, and a later node build can load the image directly from disk. |

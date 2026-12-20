@@ -83,6 +83,13 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Checked the changed source files on `v9.0-dev` after committing.
 - These checks are source/static checks only. No Delphi build or Windows GUI/runtime test has been run in this environment.
 
+## P2 implementation progress
+
+- `TImgButton` now always frees its internally allocated PNG images. Property setters copy image contents instead of replacing owned pointers; the legacy `FreeImage` property remains for DFM compatibility.
+- `TImgPanel` releases its back buffer once; mouse-enter/leave exceptions are logged.
+- `TbottomForm` creates side action panels once per form instance, clears the non-owning panel list on destruction, and stops its timer during teardown. Individual panel creation failures are logged and skipped.
+- Added `docs/CONTROL_LIFECYCLE_TESTS.md` with repeat-show, destroy/recreate, image ownership, and timer teardown test cases. Runtime verification remains pending on Windows.
+
 ## v9.0 implementation roadmap
 
 ### P0 — Establish a safe baseline

@@ -43,6 +43,8 @@ These cases cover the v9.0 configuration loader, migration, persistence, and sta
 | CFG-023 | Add a text-generated icon launcher. | The generated image loads successfully, the launcher is saved immediately, and the UTF-8 text remains valid during icon generation. |
 | CFG-024 | Force the configuration save to fail while adding a launcher. | The new list item, ordered setting, JSON entry, file-map entry, and newly cached image are rolled back; the previous `cfg.json` remains intact. |
 | CFG-025 | Add a launcher whose icon filename is already registered. | The duplicate is rejected without replacing the existing launcher or icon. |
+| CFG-026 | Force `cfg.json` persistence to fail while deleting a launcher that owns a memory-backed image stream. | The original settings record and order are restored, the stream remains allocated and valid, and the list/file-map entries remain. |
+| CFG-027 | Successfully delete a launcher that owns a memory-backed image stream. | The JSON entry is persisted as removed before the stream is released; the list and file-map entries are then removed. |
 
 ## Startup registration
 

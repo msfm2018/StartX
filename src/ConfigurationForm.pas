@@ -422,6 +422,9 @@ procedure TCfgForm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
   if FEditing then
     CancelLauncherEdit;
+  // Refresh disk-backed icons when the settings window closes so replaced
+  // image files are reflected in the next Dock layout.
+  form1.nodeimgload;
   form1.node_rebuilder;
   FreeAndNil(close1);
   g_core.nodes.is_configuring := false;

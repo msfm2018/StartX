@@ -97,9 +97,11 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Added an explicit launcher-order list alongside the lookup dictionary. JSON load preserves entry order; add/remove, Dock layout, settings list, and shutdown serialization now use that order instead of relying on dictionary enumeration.
 - Assigned each Dock node its configuration key and removed an unsafe rebuild path that looked up an unset key and could free an uninitialized/stale memory-stream pointer.
 - Corrected launch behavior: an existing target window is brought forward without also launching another process; unavailable targets are launched. Repeated clicks are no longer blocked by a stale last-click name.
-- Added a system drag threshold and mouse-up state reset so small pointer jitter remains a click while deliberate dragging can still move the Dock.
+- Added a system drag threshold and explicit distinction between launcher dragging and moving the Dock from its empty background.
+- Implemented actual launcher drag-and-drop reordering: drop position selects the new index, the ordered settings model and JSON object are reordered together, and `cfg.json` is saved immediately. Existing image controls are moved in the node array without destroying the active mouse-event sender; failed saves/layout updates roll back the in-memory order and log the failure.
+- Added `GetWindowWorkArea` using `MonitorFromWindow` / `GetMonitorInfo`; centering, top/bottom snapping, DPI rebuilds, and side-bar layout now use the monitor containing StartX rather than the primary monitor's dimensions. Mixed-DPI runtime behavior still needs Windows verification.
 - Missing launcher icon assets are now logged and rendered as empty slots instead of aborting startup; failed `ShellExecute` launches are logged with their return code.
-- Added `docs/DOCK_INTERACTION_TESTS.md`. Drag/drop reordering and richer editing workflows remain to be implemented; runtime validation is pending.
+- Added `docs/DOCK_INTERACTION_TESTS.md` with drag-reorder persistence, blank-background movement, negative-coordinate secondary monitors, and mixed-DPI test cases. Richer editing workflows remain to be implemented; runtime validation is pending.
 
 ## v9.0 implementation roadmap
 

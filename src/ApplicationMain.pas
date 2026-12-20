@@ -87,6 +87,7 @@ var
   heventHook: THandle;
   RunOnce: Boolean = true;
   finish_layout: Boolean = false;
+  cbtHookInstalled: Boolean = False;
 
 var
   LastReposTime: TDateTime;
@@ -1140,20 +1141,32 @@ begin
   show_side_form();
 
   hwndMonitor := Handle;
-  hMouseHook := SetWindowsHookEx(WH_MOUSE_LL, @LowLevelMouseProc, 0, 0);
+  // FormShow may run more than once; never register a second copy of a process-wide hook.
   if hMouseHook = 0 then
-    LogMessage('WARN', 'hook.mouse', 'SetWindowsHookEx failed: ' + SysErrorMessage(GetLastError));
+  begin
+    hMouseHook := SetWindowsHookEx(WH_MOUSE_LL, @LowLevelMouseProc, 0, 0);
+    if hMouseHook = 0 then
+      LogMessage('WARN', 'hook.mouse', 'SetWindowsHookEx failed: ' + SysErrorMessage(GetLastError));
+  end;
 
   finish_layout := true;
-  // Monitor window creation/focus through the native helper DLL.
-  if not SetCBTHook(Handle) then
-    LogMessage('WARN', 'hook.cbt', 'SetCBTHook reported failure');
+  // The native helper currently exposes no confirmed unhook export. Install its CBT hook once.
+  if not cbtHookInstalled then
+  begin
+    if SetCBTHook(Handle) then
+      cbtHookInstalled := True
+    else
+      LogMessage('WARN', 'hook.cbt', 'SetCBTHook reported failure');
+  end;
 
-  var processId: DWORD;
-  GetWindowThreadProcessId(hwndMonitor, processId);
-  heventHook := SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, 0, @WinEventProc, processId, 0, WINEVENT_OUTOFCONTEXT);
   if heventHook = 0 then
-    LogMessage('WARN', 'hook.winevent', 'SetWinEventHook failed: ' + SysErrorMessage(GetLastError));
+  begin
+    var processId: DWORD;
+    GetWindowThreadProcessId(hwndMonitor, processId);
+    heventHook := SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, 0, @WinEventProc, processId, 0, WINEVENT_OUTOFCONTEXT);
+    if heventHook = 0 then
+      LogMessage('WARN', 'hook.winevent', 'SetWinEventHook failed: ' + SysErrorMessage(GetLastError));
+  end;
 
   SetWindowCornerPreference(Handle);
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -1269,48 +1282,65 @@ procedure TForm1.FormDestroy(Sender: TObject);
 var
   SettingsObj: TJSONObject;
   SettingItem: TSettingItem;
+  Node: _node;
 begin
-
-
-  //  UnregisterCOM();
+  // Stop external callbacks before releasing any controls they could reference.
   DragAcceptFiles(Handle, False);
   RemoveMouseHook();
-  //  UninstallMouseHook();
 
-  SettingsObj := g_jsonobj.GetValue('settings') as TJSONObject;
-  if SettingsObj = nil then
-    Exit;
+  // Configuration serialization is best-effort, but a malformed/missing settings
+  // object must never bypass control, hotkey, or background-image cleanup.
+  try
+    SettingsObj := nil;
+    if Assigned(g_jsonobj) and (g_jsonobj.GetValue('settings') is TJSONObject) then
+      SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
 
-  for var Key in g_core.json.Order do
-  begin
-    if SettingsObj.GetValue(Key) = nil then
+    if Assigned(SettingsObj) then
+      for var Key in g_core.json.Order do
+        if SettingsObj.GetValue(Key) = nil then
+          if g_core.json.Settings.TryGetValue(Key, SettingItem) and SettingItem.Is_path_valid then
+            add_or_update(SettingsObj, Key, SettingItem.image_file_name,
+              SettingItem.FilePath, SettingItem._tip);
+
+    if Assigned(g_jsonobj) and (g_jsonobj.GetValue('config') is TJSONObject) then
     begin
-      if g_core.json.Settings.TryGetValue(Key, SettingItem) and SettingItem.Is_path_valid then
-        add_or_update(SettingsObj, Key, SettingItem.image_file_name, SettingItem.FilePath, SettingItem._tip);
+      set_json_value('config', 'left', Left.ToString);
+      set_json_value('config', 'top', Top.ToString);
     end;
+  except
+    on E: Exception do
+      LogMessage('ERROR', 'config.serialize', E.Message);
   end;
 
   if g_core.nodes.Nodes <> nil then
-    for var Node in g_core.nodes.Nodes do
-    begin
+  begin
+    for Node in g_core.nodes.Nodes do
+      if Assigned(Node) then
+        FreeAndNil(Node);
+    g_core.nodes.Nodes := nil;
+    g_core.nodes.count := 0;
+  end;
 
-      FreeAndNil(Node);
-    end;
-  set_json_value('config', 'left', left.ToString);
+  FreeAndNil(main_background);
+  if HandleAllocated then
+  begin
+    if not UnregisterHotKey(Handle, 119) then
+      LogMessage('WARN', 'dock.hotkey', 'Unable to unregister hotkey 119: ' + SysErrorMessage(GetLastError));
+    if not UnregisterHotKey(Handle, 120) then
+      LogMessage('WARN', 'dock.hotkey', 'Unable to unregister hotkey 120: ' + SysErrorMessage(GetLastError));
+  end;
 
-  set_json_value('config', 'top', top.ToString);
-
-  main_background.Free;
-  UnregisterHotKey(Handle, 119);
-  UnregisterHotKey(Handle, 120);
-  try
-    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
-  except
-    on E: Exception do
-    begin
-      LogMessage('ERROR', 'config.save', E.Message);
-      MessageDlg('StartX 无法保存配置文件。请检查文件权限和磁盘空间。' +
-        sLineBreak + E.Message, mtError, [mbOK], 0);
+  if Assigned(g_jsonobj) then
+  begin
+    try
+      SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+    except
+      on E: Exception do
+      begin
+        LogMessage('ERROR', 'config.save', E.Message);
+        MessageDlg('StartX 无法保存配置文件。请检查文件权限和磁盘空间。' +
+          sLineBreak + E.Message, mtError, [mbOK], 0);
+      end;
     end;
   end;
 end;

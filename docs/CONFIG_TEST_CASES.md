@@ -45,6 +45,7 @@ These cases cover the v9.0 configuration loader, migration, persistence, and sta
 | CFG-025 | Add a launcher whose icon filename is already registered. | The duplicate is rejected without replacing the existing launcher or icon. |
 | CFG-026 | Force `cfg.json` persistence to fail while deleting a launcher that owns a memory-backed image stream. | The original settings record and order are restored, the stream remains allocated and valid, and the list/file-map entries remain. |
 | CFG-027 | Successfully delete a launcher that owns a memory-backed image stream. | The JSON entry is persisted as removed before the stream is released; the list and file-map entries are then removed. |
+| CFG-028 | Open, close, and reopen the settings window repeatedly. | `file_map` is rebuilt once per show and the previous dictionary is released; no stale entries or leaked dictionaries remain. |
 
 ## Startup registration
 

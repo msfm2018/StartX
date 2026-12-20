@@ -354,6 +354,8 @@ begin
   SettingItem.memory_image := memory;
 
   g_core.json.Settings.AddOrSetValue(Key, SettingItem);
+  if not g_core.json.Order.Contains(Key) then
+    g_core.json.Order.Add(Key);
 end;
 
 procedure remove_json(Key: string);
@@ -372,6 +374,9 @@ begin
       end;
     end;
     g_core.json.Settings.Remove(Key);
+    OrderIndex := g_core.json.Order.IndexOf(Key);
+    if OrderIndex >= 0 then
+      g_core.json.Order.Delete(OrderIndex);
   end;
 
 end;
@@ -424,6 +429,7 @@ finalization
     if Assigned(SettingItem.memory_image) then
       SettingItem.memory_image.Free;
   end;
+  g_core.json.Order.Free;
   g_core.json.Settings.Free;
 
   // TObjectDictionary owns the configuration form stored in object_map.

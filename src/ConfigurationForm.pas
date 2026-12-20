@@ -187,7 +187,7 @@ end;
 procedure TCfgForm.Buttoaction_translatoradd(Sender: TObject);
 var
   Key1, TargetPath, Hash, ImagePath: string;
-  Utf8Text, AnsiPath: PAnsiChar;
+  Utf8Text, AnsiPath: UTF8String;
 begin
   try
     TargetPath := Trim(filedit.Text);
@@ -217,12 +217,12 @@ begin
 
       ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
         'img\\' + FormatDateTime('yyyymmddhhnnsszzz', Now) + '.png';
-      Utf8Text := PAnsiChar(UTF8Encode(Trim(text_edit.Text)));
-      AnsiPath := PAnsiChar(UTF8Encode(ImagePath));
+      Utf8Text := UTF8Encode(Trim(text_edit.Text));
+      AnsiPath := UTF8Encode(ImagePath);
       if ComboBox1.Text = '图标样式1' then
-        write_png_with_text(AnsiPath, Utf8Text, 2)
+        write_png_with_text(PAnsiChar(AnsiPath), PAnsiChar(Utf8Text), 2)
       else
-        write_png_with_text(AnsiPath, Utf8Text, 1);
+        write_png_with_text(PAnsiChar(AnsiPath), PAnsiChar(Utf8Text), 1);
       Key1 := ExtractFileName(ImagePath);
     end;
 

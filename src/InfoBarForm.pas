@@ -15,6 +15,7 @@ type
 type
   TbottomForm = class(TForm)
     procedure FormShow(Sender: TObject);
+    destructor Destroy; override;
 
     procedure LVexeinfoMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
@@ -46,7 +47,7 @@ implementation
 {$R *.dfm}
 
 uses
-  core, ConfigurationForm;
+  core, ConfigurationForm, u_log;
 
 procedure sort_layout(hwnd: hwnd; uMsg, idEvent: UINT; dwTime: DWORD); stdcall;
 begin
@@ -118,8 +119,8 @@ procedure TbottomForm.show_aapp(Path, FileName, f1, f2: string);
 var
   Panel: TImgPanel;
   Image: TImgButton;
-  i: Integer;
 begin
+  Panel := nil;
   try
     Panel := TImgPanel.Create(self);
     Panel.Parent := self;
@@ -137,8 +138,8 @@ begin
     Image.Parent := Panel;
     Image.Image.LoadFromFile(f1);
     Image.Image1.LoadFromFile(f2);
-    Image.Width := round(46 * ScaleFactor);
-    Image.Height := round(46 * ScaleFactor);
+    Image.Width := Round(46 * ScaleFactor);
+    Image.Height := Round(46 * ScaleFactor);
 
     Image.Name := FileName;
     Image.Cursor := crHandPoint;
@@ -149,9 +150,13 @@ begin
     Panel.OnClick := PanelDblClick;
 
     pnls.Add(Panel);
-
-
-  finally
+  except
+    on E: Exception do
+    begin
+      LogMessage('ERROR', 'infobar.panel', FileName + ': ' + E.Message);
+      if Assigned(Panel) then
+        Panel.Free;
+    end;
   end;
 end;
 
@@ -167,6 +172,15 @@ begin
 end;
 
 
+
+destructor TbottomForm.Destroy;
+begin
+  if HandleAllocated then
+    KillTimer(Handle, 10);
+  if Assigned(pnls) then
+    pnls.Clear;
+  inherited;
+end;
 
 procedure TbottomForm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
@@ -188,13 +202,16 @@ begin
   KillTimer(Handle, 10);
   SetTimer(Handle, 10, 100, @sort_layout);
 
-  // **动态添加按钮，窗体高度自动计算**
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/close_hover.png', '关机', ExtractFilePath(ParamStr(0)) + '/imgapp/close.png', ExtractFilePath(ParamStr(0)) + '/imgapp/close_hover.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/reset_hover.png', '重启', ExtractFilePath(ParamStr(0)) + '/imgapp/reset_hover.png', ExtractFilePath(ParamStr(0)) + '/imgapp/reset.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-40.png', '退出', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-100.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-40.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100.png', '快捷', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100-hover.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/cfg.png', '配置', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-settings-100.png', ExtractFilePath(ParamStr(0)) + '/imgapp/cfg.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-translation-64.png', '翻译', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-translation-64.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-google-translate-100.png');
+  // Create action panels once per form instance; repeated Show calls reuse them.
+  if pnls.Count = 0 then
+  begin
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/close_hover.png', '关机', ExtractFilePath(ParamStr(0)) + '/imgapp/close.png', ExtractFilePath(ParamStr(0)) + '/imgapp/close_hover.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/reset_hover.png', '重启', ExtractFilePath(ParamStr(0)) + '/imgapp/reset_hover.png', ExtractFilePath(ParamStr(0)) + '/imgapp/reset.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-40.png', '退出', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-100.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-40.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100.png', '快捷', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100-hover.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/cfg.png', '配置', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-settings-100.png', ExtractFilePath(ParamStr(0)) + '/imgapp/cfg.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-translation-64.png', '翻译', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-translation-64.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-google-translate-100.png');
+  end;
 
 
 

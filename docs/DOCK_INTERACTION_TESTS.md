@@ -31,6 +31,13 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-023 | Drop the same target more than once. | Duplicate paths are ignored and do not create duplicate launcher entries. |
 | DCK-024 | Drop several files together, including one invalid path. | Valid targets are added; an invalid target is logged without preventing the remaining files from being processed. |
 | DCK-025 | Make the configuration file unwritable and drop a new target. | The failed save is logged, and the just-added in-memory item is rolled back rather than shown as a saved launcher. |
+| DCK-026 | Press `Ctrl+Shift+B` while StartX is running. | Keyboard navigation mode activates, the Dock accepts focus, and the first launcher receives a visible focus outline. |
+| DCK-027 | In keyboard mode, press Left/Right repeatedly. | The visible focus outline moves one launcher at a time and stops at the first/last item without wrapping. |
+| DCK-028 | In keyboard mode, press Home and End. | Focus moves to the first and last launcher respectively. |
+| DCK-029 | In keyboard mode, press Enter and Space on a launcher. | The focused launcher follows the same launch/window-activation behavior as a mouse click. |
+| DCK-030 | In keyboard mode, press Escape. | Keyboard mode ends, the focus outline disappears, and the Dock restores its previous click-through behavior for its current dock position. |
+| DCK-031 | Rebuild the Dock layout while keyboard mode is active (for example, change DPI or node size). | The focus outline remains aligned with the same focused launcher where possible and does not point to a freed image control. |
+| DCK-032 | Start another application that already registers `Ctrl+Shift+B`, then launch StartX. | If the global hotkey cannot be registered, StartX logs a warning and continues to work with mouse input and the existing `Ctrl+B` shortcut.
 
 ## Verification status
 

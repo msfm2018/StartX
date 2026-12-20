@@ -52,6 +52,7 @@ procedure set_json_value(const Section, Key, Value: string);
 procedure del_json_value(const Section, Key: string);
 procedure add_or_update(const SettingsJSON: TJSONObject; const Key, imagefilename, Path, tooltip: string);
 procedure SaveJSONToFile(const FileName: string; const JSONObject: TJSONObject);
+procedure ReorderSettingsJSON(const Keys: TList<string>);
 
 implementation
 
@@ -244,6 +245,45 @@ end;
 procedure set_nodesize_value(var MySettings: TMySettings; NewIHValue: Integer);
 begin
   Update_config_Value(MySettings, NewIHValue, 'nodesize');
+end;
+
+procedure ReorderSettingsJSON(const Keys: TList<string>);
+var
+  RootPair: TJSONPair;
+  SettingsObj: TJSONObject;
+  OrderedObj: TJSONObject;
+  Pair: TJSONPair;
+  Key: string;
+begin
+  if not Assigned(g_jsonobj) or not Assigned(Keys) then
+    Exit;
+
+  SettingsObj := EnsureObjectSection(g_jsonobj, 'settings');
+  OrderedObj := TJSONObject.Create;
+  try
+    // Move known launcher entries into the requested order.
+    for Key in Keys do
+    begin
+      Pair := SettingsObj.RemovePair(Key);
+      if Assigned(Pair) then
+        OrderedObj.AddPair(Pair);
+    end;
+
+    // Keep unrecognized or malformed legacy entries instead of discarding them.
+    while SettingsObj.Count > 0 do
+    begin
+      Pair := SettingsObj.RemovePair(SettingsObj.Pairs[0].JsonString.Value);
+      if Assigned(Pair) then
+        OrderedObj.AddPair(Pair);
+    end;
+
+    RootPair := g_jsonobj.RemovePair('settings');
+    RootPair.Free;
+    g_jsonobj.AddPair('settings', OrderedObj);
+    OrderedObj := nil;
+  finally
+    OrderedObj.Free;
+  end;
 end;
 
 procedure SaveJSONToFile(const FileName: string; const JSONObject: TJSONObject);

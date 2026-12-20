@@ -319,10 +319,20 @@ begin
 
       g_core.nodes.count := NodeCount;
 
+      // Clear transient references before destroying controls; timer and drag
+      // callbacks must never retain a pointer to a freed launcher node.
+      node_at_cursor := nil;
+      FPressedNodeKey := '';
+      FDragMoved := False;
+      EventDef.isLeftClick := False;
+
+      if Assigned(FKeyboardFocus) then
+        FKeyboardFocus.Visible := False;
+
       if g_core.nodes.Nodes <> nil then
         for Node in g_core.nodes.Nodes do
           FreeAndNil(Node);
-      g_core.nodes.Nodes := nil;  // 或 SetLength(..., 0);
+      g_core.nodes.Nodes := nil;
 
       const MAX_RATE = 0.5; // 根据您的 Rate11/Rate 逻辑确定最大值
       var ActualNodeHeight: Integer;
@@ -1034,15 +1044,17 @@ begin
   NodeGap := g_core.nodes.node_gap;
   kys := g_core.json.Settings;
   keys := g_core.json.Order.ToArray;
-  NodeCount := Length(keys);
+  NodeCount := Min(Length(keys), Length(g_core.nodes.Nodes));
 
   Form1.height := NodeSize + NodeSize div 2 + 130;
   ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor)) div 2;
   for I := 0 to NodeCount - 1 do
   begin
-    var Key := keys[I];       // 通过索引获取键
-    var MValue := kys[Key];   // 通过键从字典中取值
-    if (I < Length(g_core.nodes.Nodes)) and (g_core.nodes.Nodes[I] <> nil) then
+    var Key := keys[I];
+    var MValue: TSettingItem;
+    if not kys.TryGetValue(Key, MValue) then
+      Continue;
+    if Assigned(g_core.nodes.Nodes[I]) then
     begin
       Node := g_core.nodes.Nodes[I];
 
@@ -1070,8 +1082,10 @@ begin
 
     end;
   end;
-  if NodeCount > 0 then
-    Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend;
+  if (NodeCount > 0) and Assigned(g_core.nodes.Nodes[NodeCount - 1]) then
+    Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend
+  else
+    Self.Width := NodeGap + (2 * exptend);
 
   UpdateKeyboardFocus;
 end;
@@ -1183,9 +1197,15 @@ var
   ExpDelta: Double;
   rate: Double;
 begin
-  var count := g_core.nodes.count;
   var tnodes := g_core.nodes.Nodes;
+  var count := Min(g_core.nodes.count, Length(tnodes));
   var node_gap := g_core.nodes.node_gap;
+
+  // A timer tick can arrive while the Dock has no launchers or while its
+  // model and visual node array are being rebuilt.
+  if (count <= 0) or not Assigned(tnodes[count - 1]) then
+    Exit;
+
   NewFormWidth := tnodes[count - 1].Left + tnodes[count - 1].Width + node_gap + exptend;
     // 计算移动的增量
   Delta := NewFormWidth - Width;

@@ -60,11 +60,9 @@ end;
 
 destructor TImgButton.Destroy;
 begin
-  if FFreeImage then
-  begin
-    FBmp.Free;   // Free the image if FreeImage is true
-    FBmp1.Free;  // Free the second image
-  end;
+  // The component creates and owns both internal image instances.
+  FreeAndNil(FBmp);
+  FreeAndNil(FBmp1);
   inherited;
 end;
 
@@ -184,17 +182,15 @@ end;
 
 procedure TImgButton.SetImage(const Value: TPngImage);
 begin
-  if FFreeImage and (FBmp <> nil) then
-    FBmp.Free;
-  FBmp := Value;
+  if Value <> FBmp then
+    FBmp.Assign(Value);
   Invalidate;
 end;
 
 procedure TImgButton.SetImage1(const Value: TPngImage);
 begin
-  if FFreeImage and (FBmp1 <> nil) then
-    FBmp1.Free;
-  FBmp1 := Value;
+  if Value <> FBmp1 then
+    FBmp1.Assign(Value);
   Invalidate;
 end;
 

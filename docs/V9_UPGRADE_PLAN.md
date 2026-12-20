@@ -173,3 +173,6 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 ## Audit status and limitations
 
 This is an initial source-level audit of the v8.1 repository, not a completed runtime audit. The current environment can inspect and edit repository text through GitHub but does not have the Delphi compiler, Windows desktop, or the project's native DLL build toolchain. Any change requiring compilation, GUI interaction, hook behavior, or OS integration must be marked pending until verified on Windows with the documented Delphi toolchain.
+
+- Dock runtime audit: `smooth_layout_adjustment` now guards empty or inconsistent node arrays before reading the final node. `PureCalculateAndPositionNodes` limits iteration to the available node-array length, tolerates stale order keys, and uses a safe minimum width for an empty Dock.
+- Before rebuilding launcher controls, transient hover/drag references and the keyboard focus frame are reset before old node controls are freed, preventing callbacks from retaining pointers to destroyed controls. Regression cases DCK-033 through DCK-035 document these scenarios.

@@ -33,7 +33,12 @@ These cases cover the v9.0 configuration loader, migration, persistence, and sta
 | CFG-013 | Select a launcher in the list and press Delete. | A confirmation appears; confirming removes only the selected launcher and immediately saves the updated JSON. |
 | CFG-014 | Select a launcher and press Delete, then cancel the confirmation. | The launcher remains in the list, ordered model, and JSON file. |
 | CFG-015 | Make `cfg.json` unwritable, select a launcher, and confirm Delete. | The error is reported; the launcher is restored in the list/model/JSON object and is not treated as deleted. |
-| CFG-016 | Focus any settings control and press Escape. | The settings window closes through its normal close path without bypassing cleanup.
+| CFG-016 | Focus any settings control and press Escape. | The settings window closes through its normal close path without bypassing cleanup. |
+| CFG-017 | Select a launcher and click Edit selected. | Its target path and tooltip populate the edit fields; icon and launcher identity remain unchanged. |
+| CFG-018 | Change the target path and tooltip, then save. | The same launcher key and order are retained; the list tooltip and `cfg.json` are updated immediately. |
+| CFG-019 | Enter an empty target path while editing. | Save is rejected; the original launcher remains unchanged and the path field receives focus. |
+| CFG-020 | Enter a valid edit but force the `cfg.json` save to fail. | An error is shown; the original settings record, JSON entry, file-map value, and list display are restored. |
+| CFG-021 | Start editing and click Cancel edit. | No model, JSON, or list changes are made; the form returns to Add mode.
 
 ## Startup registration
 

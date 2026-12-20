@@ -6,7 +6,7 @@ uses
   shellapi, classes, winapi.windows, Graphics, SysUtils, messages, TLHelp32,
   Vcl.Imaging.pngimage, System.IniFiles, Registry, forms, Dwmapi, u_json,
   vcl.controls, ComObj, System.Generics.Collections, utils, ConfigurationForm,
-  Winapi.PsAPI, System.SyncObjs, vcl.ExtCtrls, math;
+  Winapi.PsAPI, System.SyncObjs, vcl.ExtCtrls, math, u_log;
 const
   WM_disActive = WM_USER + 1;
   WM_SYSDATE_MESSAGE = WM_USER + 1030;

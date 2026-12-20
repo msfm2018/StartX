@@ -290,9 +290,17 @@ begin
           on E: Exception do
           begin
             // Keep the last known-good cached image if the source is temporarily
-            // unavailable or invalid; otherwise leave the cache empty for fallback.
+            // unavailable or invalid. If no cache exists, retain an empty image
+            // so node construction does not retry the same failing file load.
             LogMessage('WARN', 'dock.image', ImageFileName + ': ' + E.Message);
-            FreeAndNil(NewImage);
+            if g_core.ImageCache.ContainsKey(ImageFileName) then
+              FreeAndNil(NewImage)
+            else
+            begin
+              NewImage.Picture.Clear;
+              g_core.ImageCache.Add(ImageFileName, NewImage);
+              NewImage := nil;
+            end;
             Continue;
           end;
         end;

@@ -1292,8 +1292,9 @@ begin
   // object must never bypass control, hotkey, or background-image cleanup.
   try
     SettingsObj := nil;
-    if Assigned(g_jsonobj) and (g_jsonobj.GetValue('settings') is TJSONObject) then
-      SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
+    if Assigned(g_jsonobj) then
+      if g_jsonobj.GetValue('settings') is TJSONObject then
+        SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
 
     if Assigned(SettingsObj) then
       for var Key in g_core.json.Order do
@@ -1302,11 +1303,12 @@ begin
             add_or_update(SettingsObj, Key, SettingItem.image_file_name,
               SettingItem.FilePath, SettingItem._tip);
 
-    if Assigned(g_jsonobj) and (g_jsonobj.GetValue('config') is TJSONObject) then
-    begin
-      set_json_value('config', 'left', Left.ToString);
-      set_json_value('config', 'top', Top.ToString);
-    end;
+    if Assigned(g_jsonobj) then
+      if g_jsonobj.GetValue('config') is TJSONObject then
+      begin
+        set_json_value('config', 'left', Left.ToString);
+        set_json_value('config', 'top', Top.ToString);
+      end;
   except
     on E: Exception do
       LogMessage('ERROR', 'config.serialize', E.Message);
@@ -1324,9 +1326,9 @@ begin
   FreeAndNil(main_background);
   if HandleAllocated then
   begin
-    if not UnregisterHotKey(Handle, 119) then
+    if not UnregisterHotKey(Handle, 119) and (GetLastError <> ERROR_HOTKEY_NOT_REGISTERED) then
       LogMessage('WARN', 'dock.hotkey', 'Unable to unregister hotkey 119: ' + SysErrorMessage(GetLastError));
-    if not UnregisterHotKey(Handle, 120) then
+    if not UnregisterHotKey(Handle, 120) and (GetLastError <> ERROR_HOTKEY_NOT_REGISTERED) then
       LogMessage('WARN', 'dock.hotkey', 'Unable to unregister hotkey 120: ' + SysErrorMessage(GetLastError));
   end;
 

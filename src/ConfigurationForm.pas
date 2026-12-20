@@ -762,6 +762,7 @@ var
   Hash: string;
   SettingItem: TSettingItem;
   ItemIndex: Integer;
+  SettingsObj: TJSONObject;
 begin
   SelectedItem := ListView1.Selected;
   if SelectedItem = nil then
@@ -771,32 +772,49 @@ begin
     Exit;
 
   Hash := THashMD5.GetHashString(SelectedItem.Caption);
-  if not file_map.ContainsKey(Hash) or not g_core.json.Settings.TryGetValue(Hash, SettingItem) then
+  if not file_map.ContainsKey(Hash) or
+    not g_core.json.Settings.TryGetValue(Hash, SettingItem) then
   begin
     MessageDlg('无法定位该启动项，配置未更改。', mtWarning, [mbOK], 0);
     Exit;
   end;
 
   ItemIndex := g_core.json.Order.IndexOf(Hash);
+  SettingsObj := nil;
   try
-    remove_json(Hash);
+    if not Assigned(g_jsonobj) or
+      not (g_jsonobj.GetValue('settings') is TJSONObject) then
+      raise Exception.Create('The launcher settings JSON section is missing');
+    SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
+
+    // Remove the record without freeing memory_image until disk persistence succeeds.
+    if not g_core.json.Settings.Remove(Hash) then
+      raise Exception.Create('Unable to remove the launcher from the settings model');
+    if ItemIndex >= 0 then
+      g_core.json.Order.Delete(ItemIndex);
     del_json_value('settings', Hash);
     SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
   except
     on E: Exception do
     begin
-      // Restore both in-memory models and the JSON object if persistence fails.
       g_core.json.Settings.AddOrSetValue(Hash, SettingItem);
       if (ItemIndex >= 0) and not g_core.json.Order.Contains(Hash) then
         g_core.json.Order.Insert(Min(ItemIndex, g_core.json.Order.Count), Hash);
-      if g_jsonobj.GetValue('settings') is TJSONObject then
-        add_or_update(TJSONObject(g_jsonobj.GetValue('settings')), Hash,
-          SettingItem.image_file_name, SettingItem.FilePath, SettingItem._tip);
+      if Assigned(SettingsObj) then
+        add_or_update(SettingsObj, Hash, SettingItem.image_file_name,
+          SettingItem.FilePath, SettingItem._tip);
       LogMessage('ERROR', 'settings.launcher.delete', E.Message);
       MessageDlg('删除启动项失败，已尝试恢复原配置。' + sLineBreak + E.Message,
         mtError, [mbOK], 0);
       Exit;
     end;
+  end;
+
+  // The persisted delete is now committed; release any memory-backed image.
+  if not SettingItem.Is_path_valid and Assigned(SettingItem.memory_image) then
+  begin
+    SettingItem.memory_image.Free;
+    SettingItem.memory_image := nil;
   end;
 
   file_map.Remove(Hash);

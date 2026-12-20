@@ -677,10 +677,12 @@ begin
   NewItem := OldItem;
   NewItem.FilePath := NewPath;
   NewItem._tip := NewTip;
-  SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
+  SettingsObj := nil;
   try
-    if not Assigned(SettingsObj) then
+    if not Assigned(g_jsonobj) or
+      not (g_jsonobj.GetValue('settings') is TJSONObject) then
       raise Exception.Create('The launcher settings JSON section is missing');
+    SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
     g_core.json.Settings.AddOrSetValue(FEditingKey, NewItem);
     if Assigned(SettingsObj) then
       add_or_update(SettingsObj, FEditingKey, NewItem.image_file_name,

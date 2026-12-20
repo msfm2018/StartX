@@ -44,6 +44,14 @@ These cases cover the custom controls and side action bar changes. They require 
 | HK-004 | Show, hide, and destroy the side action bar repeatedly. | Timer 10 is stopped on close/destruction and restarted only when shown. |
 | HK-005 | Exit the process after the external CBT hook has been installed. | Verify the native helper DLL releases its hook on process exit. Its exported interface currently exposes `SetCBTHook` but no confirmed unhook function, so this remains a native-DLL verification item.
 
+## Dock form teardown and hook idempotency
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| OWN-003 | Remove or corrupt the root `settings` JSON section, then close StartX. | Form teardown still frees Dock nodes/background resources and unregisters hotkeys; configuration serialization failure is logged without skipping cleanup. |
+| HK-006 | Trigger the main form's Show event more than once. | Mouse and WinEvent hooks are registered at most once; the native CBT hook installation is attempted once after success, avoiding duplicate process-wide hooks. |
+| HK-007 | Close StartX after repeated Show events. | The stored mouse and WinEvent hook handles are each unregistered once and reset; no callback remains targeting the destroyed form. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

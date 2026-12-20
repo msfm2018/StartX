@@ -6,7 +6,9 @@ uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants,
   System.Classes, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
   Vcl.ExtCtrls, Winapi.ShellAPI, Vcl.ComCtrls, ActiveX, shlobj, u_json, ImgPanel,
-  System.Generics.Collections, ImgButton, System.JSON, comobj, Vcl.ImgList,
+  System.Generics.Collections, ImgButton, System.JSON, comobj, Vcl.ImgList,     core,
+  ConfigurationForm,
+  u_log,
   Vcl.Menus, System.ImageList, utils, Vcl.StdCtrls;
 
 type
@@ -52,8 +54,7 @@ implementation
 
 {$R *.dfm}
 
-uses
-  core, ConfigurationForm, u_log;
+
 
 type
   TGetDpiForWindowFunc = function(hWnd: HWND): UINT; stdcall;
@@ -64,11 +65,19 @@ var
   GetDpiForWindowFunc: TGetDpiForWindowFunc;
 begin
   Result := 96;
-  User32Module := GetModuleHandle('user32.dll');
+
+  User32Module := Winapi.Windows.GetModuleHandle('user32.dll');
   if User32Module = 0 then
     Exit;
+                GetDpiForWindowFunc :=
+  TGetDpiForWindowFunc(
+    Winapi.Windows.GetProcAddress(
+      User32Module,
+      'GetDpiForWindow'
+    )
+  );
 
-  Pointer(GetDpiForWindowFunc) := GetProcAddress(User32Module, 'GetDpiForWindow');
+
   if Assigned(GetDpiForWindowFunc) then
   begin
     Result := GetDpiForWindowFunc(WindowHandle);
@@ -76,20 +85,29 @@ begin
       Result := 96;
   end;
 end;
+         function GetMonitorHandleCompat(
+  const WindowHandle: HWND
+): HMONITOR;
+var
+  Monitor: Vcl.Forms.TMonitor;
+begin
+  Result := 0;
 
+  Monitor := Screen.MonitorFromWindow(WindowHandle);
+
+  if Assigned(Monitor) then
+    Result := Monitor.Handle;
+end;
 function GetMonitorWorkArea(const WindowHandle: HWND): TRect;
 var
-  Monitor: HMONITOR;
-  MonitorInfo: TMonitorInfo;
+  Monitor: Vcl.Forms.TMonitor;
 begin
-  Monitor := MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
-  ZeroMemory(@MonitorInfo, SizeOf(MonitorInfo));
-  MonitorInfo.cbSize := SizeOf(MonitorInfo);
-
-  if (Monitor <> 0) and GetMonitorInfo(Monitor, @MonitorInfo) then
-    Exit(MonitorInfo.rcWork);
-
   Result := Rect(0, 0, Screen.Width, Screen.Height);
+
+  Monitor := Screen.MonitorFromWindow(WindowHandle);
+
+  if Assigned(Monitor) then
+    Result := Monitor.WorkareaRect;
 end;
 
 function TbottomForm.OwnerWindowHandle: HWND;
@@ -130,7 +148,8 @@ begin
     Exit;
 
   WorkArea := OwnerWorkArea;
-  CurrentMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
+
+  CurrentMonitor := GetMonitorHandleCompat(OwnerWindowHandle);
   if CurrentMonitor <> FLastOwnerMonitor then
   begin
     FLastOwnerMonitor := CurrentMonitor;
@@ -175,7 +194,8 @@ begin
         if DpiX = 0 then
           DpiX := OwnerDpi;
         ScaleFactor := DpiX / 96.0;
-        FLastOwnerMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
+
+        FLastOwnerMonitor := GetMonitorHandleCompat(OwnerWindowHandle);
         Width := Round(70 * ScaleFactor);
 
         Height := Round(6 * ScaleFactor);
@@ -287,7 +307,7 @@ var
   WorkArea: TRect;
 begin
   ScaleFactor := OwnerDpi / 96.0;
-  FLastOwnerMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
+  FLastOwnerMonitor := GetMonitorHandleCompat(OwnerWindowHandle);
   WorkArea := OwnerWorkArea;
   SetWindowCornerPreference(Handle);
   Width := Round(70 * ScaleFactor);

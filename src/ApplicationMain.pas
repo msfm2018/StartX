@@ -8,7 +8,7 @@ uses
   Registry, Winapi.Dwmapi, core, Dialogs, ExtCtrls, Generics.Collections,
   Vcl.Imaging.pngimage, Winapi.ShellAPI, inifiles, Vcl.Imaging.jpeg, ComObj,
   PsAPI, utils, System.SyncObjs, System.Math, System.JSON, u_json, Vcl.Menus,
-  InfoBarForm, System.Generics.Collections, event, Vcl.StdCtrls, u_log;
+  InfoBarForm, System.Generics.Collections, event, Vcl.StdCtrls, u_log, System.Hash;
 
 type
   TForm1 = class(TForm)
@@ -28,6 +28,7 @@ type
 
     gdraw_text: string;
     procedure node_click(Sender: TObject);
+    function AddDroppedLauncher(const FilePath: string): Boolean;
     procedure WndProc(var Msg: tmessage); override;
 
   private
@@ -653,6 +654,10 @@ var
   WorkArea: TRect;
   DpiX: UINT;
   screenHeight: Integer;
+  DropHandle: HDROP;
+  DroppedPath: string;
+  PathLength: UINT;
+  FileCount, I, AddedCount: Integer;
 begin
   inherited;
   case Msg.Msg of
@@ -722,6 +727,38 @@ begin
 
           label1.Top := label_top - 1;
 
+        end;
+      end;
+    WM_DROPFILES:
+      begin
+        DropHandle := HDROP(Msg.WParam);
+        AddedCount := 0;
+        try
+          FileCount := DragQueryFile(DropHandle, $FFFFFFFF, nil, 0);
+          for I := 0 to FileCount - 1 do
+          begin
+            PathLength := DragQueryFile(DropHandle, I, nil, 0);
+            SetLength(DroppedPath, PathLength + 1);
+            DragQueryFile(DropHandle, I, PChar(DroppedPath), PathLength + 1);
+            SetLength(DroppedPath, PathLength);
+
+            try
+              if AddDroppedLauncher(DroppedPath) then
+                Inc(AddedCount);
+            except
+              on E: Exception do
+                LogMessage('ERROR', 'dock.drop', DroppedPath + ': ' + E.Message);
+            end;
+          end;
+
+          if AddedCount > 0 then
+          begin
+            CalculateAndPositionNodes();
+            adjust_node_layout;
+            LogMessage('INFO', 'dock.drop', Format('Added %d launcher item(s)', [AddedCount]));
+          end;
+        finally
+          DragFinish(DropHandle);
         end;
       end;
     WM_HOTKEY:
@@ -958,6 +995,7 @@ begin
   UpdateTheme(Handle);
 
   Initialize_form();
+  DragAcceptFiles(Handle, True);
 
   HideFromTaskbarAndAltTab(Handle);
 
@@ -1099,6 +1137,7 @@ begin
 
 
   //  UnregisterCOM();
+  DragAcceptFiles(Handle, False);
   RemoveMouseHook();
   //  UninstallMouseHook();
 
@@ -1138,6 +1177,70 @@ begin
     end;
   end;
 end;
+
+function TForm1.AddDroppedLauncher(const FilePath: string): Boolean;
+var
+  Key: string;
+  ExistingKey: string;
+  ExistingItem: TSettingItem;
+  ImageFileName: string;
+  ImagePath: string;
+  DisplayName: string;
+  CachedImage: TImage;
+begin
+  Result := False;
+  if (FilePath = '') or
+    not (FileExists(FilePath) or DirectoryExists(FilePath) or
+      (LowerCase(Copy(FilePath, 1, 7)) = 'http://') or
+      (LowerCase(Copy(FilePath, 1, 8)) = 'https://')) then
+    Exit;
+
+  for ExistingKey in g_core.json.Order do
+    if g_core.json.Settings.TryGetValue(ExistingKey, ExistingItem) and
+      SameText(ExistingItem.FilePath, FilePath) then
+      Exit;
+
+  Key := THashMD5.GetHashString(LowerCase(ExpandFileName(FilePath)));
+  if g_core.json.Settings.ContainsKey(Key) then
+    Exit;
+
+  // Use the bundled generic launcher icon; users can replace it in Settings.
+  ImageFileName := 'a.png';
+  ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+    'img' + PathDelim + ImageFileName;
+  if not FileExists(ImagePath) then
+    raise Exception.Create('Bundled fallback icon is missing: ' + ImagePath);
+
+  if not g_core.ImageCache.TryGetValue(ImageFileName, CachedImage) then
+  begin
+    CachedImage := TImage.Create(nil);
+    try
+      CachedImage.Picture.LoadFromFile(ImagePath);
+      g_core.ImageCache.Add(ImageFileName, CachedImage);
+    except
+      CachedImage.Free;
+      raise;
+    end;
+  end;
+
+  DisplayName := ExtractFileName(ExcludeTrailingPathDelimiter(FilePath));
+  if DisplayName = '' then
+    DisplayName := FilePath;
+
+  add_json(Key, ImageFileName, FilePath, DisplayName, True, nil);
+  try
+    add_or_update(TJSONObject(g_jsonobj.GetValue('settings')),
+      Key, ImageFileName, FilePath, DisplayName);
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+  except
+    remove_json(Key);
+    del_json_value('settings', Key);
+    raise;
+  end;
+
+  Result := True;
+end;
+
 
 procedure TForm1.form_mouse_wheel(WheelMsg: TWMMouseWheel);
 begin

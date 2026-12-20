@@ -139,6 +139,7 @@
         <DCCReference Include="core\core.pas"/>
         <DCCReference Include="core\event.pas"/>
         <DCCReference Include="core\u_json.pas"/>
+        <DCCReference Include="core\u_log.pas"/>
         <DCCReference Include="src\ApplicationMain.pas">
             <Form>Form1</Form>
         </DCCReference>

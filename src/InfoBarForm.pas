@@ -20,13 +20,20 @@ type
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure wndproc(var Msg: tmessage); override;
   private
+    FDestroying: Boolean;
     into_snap_windows: Boolean;
     ScaleFactor: double;
+    FLastOwnerMonitor: HMONITOR;
+    function OwnerWindowHandle: HWND;
+    function OwnerWorkArea: TRect;
+    function OwnerDpi: UINT;
     procedure snap_top_windows;
 
     procedure show_aapp(Path, FileName, f1, f2: string);
     procedure PanelDblClick(Sender: TObject);
 
+  public
+    destructor Destroy; override;
   end;
 
 var
@@ -46,68 +53,153 @@ implementation
 {$R *.dfm}
 
 uses
-  core, ConfigurationForm;
+  core, ConfigurationForm, u_log;
+
+type
+  TGetDpiForWindowFunc = function(hWnd: HWND): UINT; stdcall;
+
+function GetWindowDpiCompat(const WindowHandle: HWND): UINT;
+var
+  User32Module: HMODULE;
+  GetDpiForWindowFunc: TGetDpiForWindowFunc;
+begin
+  Result := 96;
+  User32Module := GetModuleHandle('user32.dll');
+  if User32Module = 0 then
+    Exit;
+
+  Pointer(GetDpiForWindowFunc) := GetProcAddress(User32Module, 'GetDpiForWindow');
+  if Assigned(GetDpiForWindowFunc) then
+  begin
+    Result := GetDpiForWindowFunc(WindowHandle);
+    if Result = 0 then
+      Result := 96;
+  end;
+end;
+
+function GetMonitorWorkArea(const WindowHandle: HWND): TRect;
+var
+  Monitor: HMONITOR;
+  MonitorInfo: TMonitorInfo;
+begin
+  Monitor := MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
+  ZeroMemory(@MonitorInfo, SizeOf(MonitorInfo));
+  MonitorInfo.cbSize := SizeOf(MonitorInfo);
+
+  if (Monitor <> 0) and GetMonitorInfo(Monitor, @MonitorInfo) then
+    Exit(MonitorInfo.rcWork);
+
+  Result := Rect(0, 0, Screen.Width, Screen.Height);
+end;
+
+function TbottomForm.OwnerWindowHandle: HWND;
+begin
+  Result := Handle;
+  if Owner is TCustomForm then
+    Result := TCustomForm(Owner).Handle;
+end;
+
+function TbottomForm.OwnerWorkArea: TRect;
+begin
+  Result := GetMonitorWorkArea(OwnerWindowHandle);
+end;
+
+function TbottomForm.OwnerDpi: UINT;
+begin
+  Result := GetWindowDpiCompat(OwnerWindowHandle);
+end;
 
 procedure sort_layout(hwnd: hwnd; uMsg, idEvent: UINT; dwTime: DWORD); stdcall;
+var
+  Form: TbottomForm;
 begin
-  bottomForm.snap_top_windows();
+  // Timer callbacks are dispatched on the owning UI thread. Still guard the
+  // global reference because the main form can explicitly destroy this child.
+  Form := bottomForm;
+  if Assigned(Form) and not Form.FDestroying and Form.HandleAllocated then
+    Form.snap_top_windows();
 end;
 
 procedure TbottomForm.snap_top_windows();
 var
-  lp: tpoint;
+  lp: TPoint;
+  WorkArea: TRect;
+  CurrentMonitor: HMONITOR;
 begin
   if g_core.nodes.is_configuring then
-    exit;
+    Exit;
 
+  WorkArea := OwnerWorkArea;
+  CurrentMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
+  if CurrentMonitor <> FLastOwnerMonitor then
+  begin
+    FLastOwnerMonitor := CurrentMonitor;
+    Top := WorkArea.Top + ((WorkArea.Bottom - WorkArea.Top) - Height) div 2;
+    if g_core.json.Config.layout = 'left' then
+      Left := WorkArea.Left
+    else
+      Left := WorkArea.Right - Width;
+  end;
   SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE);
 
   GetCursorPos(lp);
-  if not PtInRect(self.BoundsRect, lp) and not into_snap_windows then
+  if not PtInRect(BoundsRect, lp) and not into_snap_windows then
   begin
-    into_snap_windows := true;
-
+    into_snap_windows := True;
     if g_core.json.Config.layout = 'left' then
+      Left := WorkArea.Left - Width + 4
+    else if Left < WorkArea.Right - Width then
     begin
-      bottomForm.Left := -bottomForm.Width + 4;
-    end
-    else
-    begin
-
-      if left < Screen.WorkAreaWidth - bottomForm.Width then
-      begin
-        top := 0;
-        Left := Screen.WorkAreaWidth - bottomForm.Width + 40;
-
-      end;
+      Top := WorkArea.Top;
+      Left := WorkArea.Right - Width + 40;
     end;
-
-    into_snap_windows := false;
-
+    into_snap_windows := False;
   end
   else if g_core.json.Config.layout = 'left' then
-  begin
-    bottomForm.Left := 0;
-  end
+    Left := WorkArea.Left
   else
-    Left := Screen.WorkAreaWidth - bottomForm.Width;
-
+    Left := WorkArea.Right - Width;
 end;
    procedure TbottomForm.wndproc(var Msg: TMessage);
 var
+  WorkArea: TRect;
+  Panel: TImgPanel;
+  ChildIndex: Integer;
   DpiX: UINT;
+  Image: TImgButton;
 begin
   case Msg.Msg of
     WM_DPICHANGED:
       begin
         DpiX := LOWORD(Msg.WParam);
+        if DpiX = 0 then
+          DpiX := OwnerDpi;
         ScaleFactor := DpiX / 96.0;
+        FLastOwnerMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
+        Width := Round(70 * ScaleFactor);
 
-        Height := 6;
-        for var Panel in pnls do
-          Height := Height + Round(Panel.Height * ScaleFactor);
+        Height := Round(6 * ScaleFactor);
+        for Panel in pnls do
+        begin
+          Panel.Height := Round(60 * ScaleFactor);
+          for ChildIndex := 0 to Panel.ControlCount - 1 do
+            if Panel.Controls[ChildIndex] is TImgButton then
+            begin
+              Image := TImgButton(Panel.Controls[ChildIndex]);
+              Image.Width := Round(46 * ScaleFactor);
+              Image.Height := Round(46 * ScaleFactor);
+              Image.Left := (Panel.Width - Image.Width) div 2;
+              Image.Top := (Panel.Height - Image.Height) div 2;
+            end;
+          Height := Height + Panel.Height;
+        end;
 
-        Top := (Screen.WorkAreaHeight - Height) div 2;
+        WorkArea := OwnerWorkArea;
+        Top := WorkArea.Top + ((WorkArea.Bottom - WorkArea.Top) - Height) div 2;
+        if g_core.json.Config.layout = 'left' then
+          Left := WorkArea.Left
+        else
+          Left := WorkArea.Right - Width;
       end;
   else
     inherited;
@@ -118,8 +210,8 @@ procedure TbottomForm.show_aapp(Path, FileName, f1, f2: string);
 var
   Panel: TImgPanel;
   Image: TImgButton;
-  i: Integer;
 begin
+  Panel := nil;
   try
     Panel := TImgPanel.Create(self);
     Panel.Parent := self;
@@ -137,8 +229,8 @@ begin
     Image.Parent := Panel;
     Image.Image.LoadFromFile(f1);
     Image.Image1.LoadFromFile(f2);
-    Image.Width := round(46 * ScaleFactor);
-    Image.Height := round(46 * ScaleFactor);
+    Image.Width := Round(46 * ScaleFactor);
+    Image.Height := Round(46 * ScaleFactor);
 
     Image.Name := FileName;
     Image.Cursor := crHandPoint;
@@ -149,9 +241,13 @@ begin
     Panel.OnClick := PanelDblClick;
 
     pnls.Add(Panel);
-
-
-  finally
+  except
+    on E: Exception do
+    begin
+      LogMessage('ERROR', 'infobar.panel', FileName + ': ' + E.Message);
+      if Assigned(Panel) then
+        Panel.Free;
+    end;
   end;
 end;
 
@@ -168,33 +264,51 @@ end;
 
 
 
+destructor TbottomForm.Destroy;
+begin
+  FDestroying := True;
+  if HandleAllocated then
+    KillTimer(Handle, 10);
+  if bottomForm = Self then
+    bottomForm := nil;
+  if Assigned(pnls) then
+    pnls.Clear;
+  inherited;
+end;
+
 procedure TbottomForm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
-  KillTimer(Handle, 10);
+  if HandleAllocated then
+    KillTimer(Handle, 10);
 end;
 
 procedure TbottomForm.FormShow(Sender: TObject);
 var
-  MainFormCenter: TPoint;
+  WorkArea: TRect;
 begin
-
-  ScaleFactor := 1.0;
+  ScaleFactor := OwnerDpi / 96.0;
+  FLastOwnerMonitor := MonitorFromWindow(OwnerWindowHandle, MONITOR_DEFAULTTONEAREST);
+  WorkArea := OwnerWorkArea;
   SetWindowCornerPreference(Handle);
-  width := round(70 * ScaleFactor);
+  Width := Round(70 * ScaleFactor);
   caption := 'selfdefinestartmenu';
 
   DoubleBuffered := true;
+  FDestroying := False;
   into_snap_windows := false;
   KillTimer(Handle, 10);
   SetTimer(Handle, 10, 100, @sort_layout);
 
-  // **动态添加按钮，窗体高度自动计算**
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/close_hover.png', '关机', ExtractFilePath(ParamStr(0)) + '/imgapp/close.png', ExtractFilePath(ParamStr(0)) + '/imgapp/close_hover.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/reset_hover.png', '重启', ExtractFilePath(ParamStr(0)) + '/imgapp/reset_hover.png', ExtractFilePath(ParamStr(0)) + '/imgapp/reset.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-40.png', '退出', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-100.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-40.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100.png', '快捷', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100-hover.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/cfg.png', '配置', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-settings-100.png', ExtractFilePath(ParamStr(0)) + '/imgapp/cfg.png');
-  show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-translation-64.png', '翻译', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-translation-64.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-google-translate-100.png');
+  // Create action panels once per form instance; repeated Show calls reuse them.
+  if pnls.Count = 0 then
+  begin
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/close_hover.png', '关机', ExtractFilePath(ParamStr(0)) + '/imgapp/close.png', ExtractFilePath(ParamStr(0)) + '/imgapp/close_hover.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/reset_hover.png', '重启', ExtractFilePath(ParamStr(0)) + '/imgapp/reset_hover.png', ExtractFilePath(ParamStr(0)) + '/imgapp/reset.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-40.png', '退出', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-100.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-esc-40.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100.png', '快捷', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100-hover.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-ergonomic-keyboard-100.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/cfg.png', '配置', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-settings-100.png', ExtractFilePath(ParamStr(0)) + '/imgapp/cfg.png');
+    show_aapp(ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-translation-64.png', '翻译', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-translation-64.png', ExtractFilePath(ParamStr(0)) + '/imgapp/icons8-google-translate-100.png');
+  end;
 
 
 
@@ -203,10 +317,11 @@ begin
     TotalHeight := TotalHeight + p.Height;
 
   Height := TotalHeight;
-
-
-
-  Top := (Screen.WorkAreaHeight - Height) div 2;
+  Top := WorkArea.Top + ((WorkArea.Bottom - WorkArea.Top) - Height) div 2;
+  if g_core.json.Config.layout = 'left' then
+    Left := WorkArea.Left
+  else
+    Left := WorkArea.Right - Width;
 end;
 
 procedure TbottomForm.LVexeinfoMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -265,8 +380,8 @@ initialization
 
 
 finalization
-  ActionMap.Free;
-  pnls.Free;
+  FreeAndNil(ActionMap);
+  FreeAndNil(pnls);
 
 end.
 

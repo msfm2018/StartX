@@ -11,6 +11,8 @@ object CfgForm: TCfgForm
   Font.Name = 'Segoe UI'
   Font.Style = []
   Position = poScreenCenter
+  KeyPreview = True
+  OnKeyDown = FormKeyDown
   OnClose = FormClose
   OnCreate = FormCreate
   OnMouseDown = FormMouseDown
@@ -133,6 +135,7 @@ object CfgForm: TCfgForm
         TabOrder = 0
         ViewStyle = vsReport
         OnDblClick = ListView1DblClick
+        OnKeyDown = ListView1KeyDown
         OnResize = ListView1Resize
       end
       object pbottom: TPanel
@@ -284,6 +287,36 @@ object CfgForm: TCfgForm
           ParentFont = False
           TabOrder = 6
           OnClick = Button1Click
+        end
+        object Button2: TButton
+          Left = 710
+          Top = 44
+          Width = 100
+          Height = 25
+          Caption = #32534#36753#25152#36873
+          Font.Charset = ANSI_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+          TabOrder = 7
+          OnClick = Button2Click
+        end
+        object CheckBoxAutoRun: TCheckBox
+          Left = 710
+          Top = 80
+          Width = 100
+          Height = 17
+          Caption = #24320#26426#21551#21160
+          Font.Charset = ANSI_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -12
+          Font.Name = 'Tahoma'
+          Font.Style = []
+          ParentFont = False
+          TabOrder = 8
+          OnClick = CheckBoxAutoRunClick
         end
       end
       object p2: TPanel

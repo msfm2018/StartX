@@ -6,7 +6,7 @@ uses
   shellapi, classes, winapi.windows, Graphics, SysUtils, messages, TLHelp32,
   Vcl.Imaging.pngimage, System.IniFiles, Registry, forms, Dwmapi, u_json,
   vcl.controls, ComObj, System.Generics.Collections, utils, ConfigurationForm,
-  Winapi.PsAPI, System.SyncObjs, vcl.ExtCtrls, math;
+  Winapi.PsAPI, System.SyncObjs, vcl.ExtCtrls, math, u_log;
 const
   WM_disActive = WM_USER + 1;
   WM_SYSDATE_MESSAGE = WM_USER + 1030;
@@ -44,6 +44,8 @@ type
     procedure launch_app(const Path: string; param: string = '');
 
     procedure auto_run;
+    procedure set_auto_run(Enabled: Boolean);
+    function is_auto_run_enabled: Boolean;
     procedure init_background(img: TImage; obj: tform; src: string);
     function rate(a, b: double): Double;
     procedure SetClickThrough(form1:TForm;Enable: Boolean);
@@ -57,7 +59,7 @@ type
     nodes: t_node_container;
     ImageCache: TDictionary<string, timage>;  // New cache dictionary
   private
-    object_map: TDictionary<string, TObject>;
+    object_map: TObjectDictionary<string, TObject>;
   public
     function find_object_by_name(const Name_: string): TObject;
   end;
@@ -176,17 +178,62 @@ end;
 
 procedure t_utils.auto_run;
 begin
-  try
-    var Reg := TRegistry.Create;
-    try
-      Reg.RootKey := HKEY_CURRENT_USER;
-      if Reg.OpenKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run', True) then
-        Reg.WriteString('winbaros', ExpandFileName(ParamStr(0)));
-    finally
-      Reg.Free;
-    end;
-  except
+  set_auto_run(True);
+end;
 
+procedure t_utils.set_auto_run(Enabled: Boolean);
+var
+  Reg: TRegistry;
+  RegisteredPath: string;
+  CurrentPath: string;
+begin
+  CurrentPath := ExpandFileName(ParamStr(0));
+  Reg := TRegistry.Create(KEY_READ or KEY_WRITE);
+  try
+    Reg.RootKey := HKEY_CURRENT_USER;
+
+    if Enabled then
+    begin
+      if not Reg.OpenKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run', True) then
+        raise Exception.Create('Unable to open the current-user startup registry key');
+      Reg.WriteString('winbaros', CurrentPath);
+    end
+    else
+    begin
+      if not Reg.OpenKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run', False) then
+        Exit;
+
+      if Reg.ValueExists('winbaros') then
+      begin
+        RegisteredPath := Reg.ReadString('winbaros');
+        if SameText(ExpandFileName(RegisteredPath), CurrentPath) then
+          Reg.DeleteValue('winbaros');
+      end;
+    end;
+  finally
+    Reg.Free;
+  end;
+end;
+
+function t_utils.is_auto_run_enabled: Boolean;
+var
+  Reg: TRegistry;
+  RegisteredPath: string;
+begin
+  Result := False;
+  Reg := TRegistry.Create(KEY_READ);
+  try
+    Reg.RootKey := HKEY_CURRENT_USER;
+    if not Reg.OpenKeyReadOnly('SOFTWARE\Microsoft\Windows\CurrentVersion\Run') then
+      Exit;
+
+    if Reg.ValueExists('winbaros') then
+    begin
+      RegisteredPath := Reg.ReadString('winbaros');
+      Result := SameText(ExpandFileName(RegisteredPath), ExpandFileName(ParamStr(0)));
+    end;
+  finally
+    Reg.Free;
   end;
 end;
 
@@ -221,23 +268,27 @@ begin
 end;
 
 procedure t_utils.launch_app(const Path: string; param: string = '');
+var
+  ShellResult: HINST;
 begin
   if Path.Trim = '' then
     Exit;
+
   if param = '' then
   begin
-    if Path.Contains('https') or Path.Contains('http') or Path.Contains('.html') or Path.Contains('.htm') then
-      ShellExecute(Application.Handle, nil, PChar(Path), nil, nil, SW_SHOWNORMAL)
+    if Path.Contains('https') or Path.Contains('http') or
+      Path.Contains('.html') or Path.Contains('.htm') then
+      ShellResult := ShellExecute(Application.Handle, nil, PChar(Path), nil, nil, SW_SHOWNORMAL)
     else
-      ShellExecute(0, 'open', PChar(Path), nil, nil, SW_SHOW);
+      ShellResult := ShellExecute(0, 'open', PChar(Path), nil, nil, SW_SHOW);
   end
   else
-  begin
+    ShellResult := ShellExecute(0, 'open', PChar(Path), PChar(param), nil, SW_SHOWNORMAL);
 
-    ShellExecute(0, 'open', PChar(Path), PChar(param), nil, SW_SHOWNORMAL);
-  end;
+  if NativeInt(ShellResult) <= 32 then
+    LogMessage('ERROR', 'launch.shell',
+      Format('ShellExecute failed for "%s" (code %d)', [Path, NativeInt(ShellResult)]));
 end;
-
 
 procedure t_utils.SetClickThrough(form1:TForm;Enable: Boolean);
 const
@@ -299,7 +350,11 @@ end;
 procedure add_json(Key, image_file_name, FilePath, tool_tip: string; Is_path_valid: boolean; memory: TMemoryStream);
 var
   SettingItem: TSettingItem;
+  PreviousItem: TSettingItem;
+  HadPreviousItem: Boolean;
 begin
+  HadPreviousItem := g_core.json.Settings.TryGetValue(Key, PreviousItem);
+
   SettingItem.image_file_name := image_file_name;
   SettingItem.FilePath := FilePath;
   SettingItem._tip := tool_tip;
@@ -307,11 +362,24 @@ begin
   SettingItem.memory_image := memory;
 
   g_core.json.Settings.AddOrSetValue(Key, SettingItem);
+  if not g_core.json.Order.Contains(Key) then
+    g_core.json.Order.Add(Key);
+
+  // Settings owns memory-backed launcher streams. Replacing a record releases
+  // its previous stream, but never frees a stream reused by the caller.
+  if HadPreviousItem and not PreviousItem.Is_path_valid and
+    Assigned(PreviousItem.memory_image) and
+    (PreviousItem.memory_image <> memory) then
+  begin
+    PreviousItem.memory_image.Free;
+    PreviousItem.memory_image := nil;
+  end;
 end;
 
 procedure remove_json(Key: string);
 var
   SettingItem: TSettingItem;
+  OrderIndex: Integer;
 begin
   if g_core.json.Settings.ContainsKey(Key) then
   begin
@@ -325,6 +393,9 @@ begin
       end;
     end;
     g_core.json.Settings.Remove(Key);
+    OrderIndex := g_core.json.Order.IndexOf(Key);
+    if OrderIndex >= 0 then
+      g_core.json.Order.Delete(OrderIndex);
   end;
 
 end;
@@ -337,39 +408,56 @@ initialization
 
   parse_json(g_jsonobj, g_core.json);
 
-  g_core.object_map := TDictionary<string, TObject>.Create;
+  // Apply only the preference explicitly stored in the user's configuration.
+  // Legacy installations default to disabled instead of silently re-registering.
+  try
+    g_core.utils.set_auto_run(SameText(g_core.json.Config.autorun, 'true'));
+  except
+    on E: Exception do
+    begin
+      LogMessage('ERROR', 'startup.autorun', E.Message);
+      MessageBox(0, PChar('Unable to update the startup preference: ' + E.Message),
+        'StartX', MB_OK or MB_ICONWARNING);
+    end;
+  end;
+
+  g_core.object_map := TObjectDictionary<string, TObject>.Create([doOwnsValues]);
   g_core.object_map.AddOrSetValue('cfgForm', TCfgForm.Create(nil));
 
-  g_core.utils.auto_run;
+  // Startup registration is controlled by the user's explicit preference.
   original_task_list := TStringList.Create;
   task_list := TStringList.Create;
 
-  try
-    g_core.nodes.node_size := g_core.json.Config.nodesize;
-  except
-    g_core.nodes.node_size := 64;
-  end;
+  g_core.nodes.node_size := g_core.json.Config.nodesize;
   g_core.nodes.node_gap := Round(g_core.nodes.node_size / 40);
 
 
 finalization
   var Key: string;
+  var SettingItem: TSettingItem;
 
-  // 释放 TDictionary 中的 TImage 对象
+  // Release images owned by the cache.
   for Key in g_core.ImageCache.Keys do
     g_core.ImageCache[Key].Free;
-
-  // 释放 TDictionary 对象
   g_core.ImageCache.Free;
 
-  g_core.object_map.Free;
-
-  g_core.Free;
-  original_task_list.free;
-  task_list.free;
-
-  g_jsonobj.Free;
+  // Release any in-memory images still owned by launcher settings.
+  for Key in g_core.json.Settings.Keys do
+  begin
+    SettingItem := g_core.json.Settings[Key];
+    if Assigned(SettingItem.memory_image) then
+      SettingItem.memory_image.Free;
+  end;
+  g_core.json.Order.Free;
   g_core.json.Settings.Free;
+
+  // TObjectDictionary owns the configuration form stored in object_map.
+  g_core.object_map.Free;
+  g_core.Free;
+
+  original_task_list.Free;
+  task_list.Free;
+  g_jsonobj.Free;
 
 end.
 

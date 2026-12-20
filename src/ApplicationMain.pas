@@ -8,7 +8,7 @@ uses
   Registry, Winapi.Dwmapi, core, Dialogs, ExtCtrls, Generics.Collections,
   Vcl.Imaging.pngimage, Winapi.ShellAPI, inifiles, Vcl.Imaging.jpeg, ComObj,
   PsAPI, utils, System.SyncObjs, System.Math, System.JSON, u_json, Vcl.Menus,
-  InfoBarForm, System.Generics.Collections, event, Vcl.StdCtrls;
+  InfoBarForm, System.Generics.Collections, event, Vcl.StdCtrls, u_log, System.Hash;
 
 type
   TForm1 = class(TForm)
@@ -22,16 +22,28 @@ type
 
   private
     node_at_cursor: _node;
+    FPressedNodeKey: string;
+    FDragStartPoint: TPoint;
+    FDragMoved: Boolean;
+    FKeyboardMode: Boolean;
+    FKeyboardIndex: Integer;
+    FKeyboardFocus: TShape;
 
     gdraw_text: string;
     procedure node_click(Sender: TObject);
+    function AddDroppedLauncher(const FilePath: string): Boolean;
     procedure WndProc(var Msg: tmessage); override;
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure ToggleKeyboardMode;
+    procedure UpdateKeyboardFocus;
+    function ScaleMetric(const Value: Integer): Integer;
 
   private
     main_background: timage;
 
     procedure node_mouse_enter(Sender: TObject);
     procedure Node_Mouse_Down(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+    procedure Node_Mouse_Up(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure node_mouse_move(Sender: TObject; Shift: TShiftState; X, Y: Integer);
     procedure node_mouse_leave(Sender: TObject);
     procedure CalculateAndPositionNodes();
@@ -51,8 +63,8 @@ type
     procedure AdjustNodeSize(Node: _node; Rate: Double);
 
   public
-    procedure node_rebuilder(screenHeight: integer);
-    procedure adjust_node_layout(screenHeight: integer);
+    procedure node_rebuilder;
+    procedure adjust_node_layout;
 
     procedure nodeimgload;
     procedure show_side_form;
@@ -76,6 +88,7 @@ var
   heventHook: THandle;
   RunOnce: Boolean = true;
   finish_layout: Boolean = false;
+  cbtHookInstalled: Boolean = False;
 
 var
   LastReposTime: TDateTime;
@@ -87,6 +100,48 @@ implementation
 const
   kGetPreferredBrightnessRegKey = 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize';
   kGetPreferredBrightnessRegValue = 'AppsUseLightTheme';
+
+function GetWindowWorkArea(const WindowHandle: HWND): TRect;
+var
+  Monitor: HMONITOR;
+  MonitorInfo: TMonitorInfo;
+begin
+  Monitor := MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
+  ZeroMemory(@MonitorInfo, SizeOf(MonitorInfo));
+  MonitorInfo.cbSize := SizeOf(MonitorInfo);
+
+  if (Monitor <> 0) and GetMonitorInfo(Monitor, @MonitorInfo) then
+    Exit(MonitorInfo.rcWork);
+
+  Result := Rect(0, 0, Screen.Width, Screen.Height);
+end;
+
+type
+  TGetDpiForWindowFunc = function(hWnd: HWND): UINT; stdcall;
+
+function GetWindowDpiCompat(const WindowHandle: HWND): UINT;
+var
+  User32Module: HMODULE;
+  GetDpiForWindowFunc: TGetDpiForWindowFunc;
+begin
+  Result := 96;
+  User32Module := GetModuleHandle('user32.dll');
+  if User32Module = 0 then
+    Exit;
+
+  Pointer(GetDpiForWindowFunc) := GetProcAddress(User32Module, 'GetDpiForWindow');
+  if Assigned(GetDpiForWindowFunc) then
+  begin
+    Result := GetDpiForWindowFunc(WindowHandle);
+    if Result = 0 then
+      Result := 96;
+  end;
+end;
+
+function TForm1.ScaleMetric(const Value: Integer): Integer;
+begin
+  Result := Round(Value * ScaleFactor);
+end;
 
 procedure UpdateTheme(hWnd: hWnd);
 var
@@ -132,28 +187,174 @@ begin
   Result := CallNextHookEx(hMouseHook, nCode, wParam, lParam);
 end;
 
+procedure TForm1.UpdateKeyboardFocus;
+var
+  Node: _node;
+begin
+  if not FKeyboardMode or (Length(g_core.nodes.Nodes) = 0) then
+  begin
+    if Assigned(FKeyboardFocus) then
+      FKeyboardFocus.Visible := False;
+    Exit;
+  end;
+
+  if FKeyboardIndex < 0 then
+    FKeyboardIndex := 0;
+  if FKeyboardIndex >= Length(g_core.nodes.Nodes) then
+    FKeyboardIndex := Length(g_core.nodes.Nodes) - 1;
+
+  Node := g_core.nodes.Nodes[FKeyboardIndex];
+  if not Assigned(Node) then
+  begin
+    if Assigned(FKeyboardFocus) then
+      FKeyboardFocus.Visible := False;
+    Exit;
+  end;
+
+  if not Assigned(FKeyboardFocus) then
+  begin
+    FKeyboardFocus := TShape.Create(Self);
+    FKeyboardFocus.Parent := Self;
+    FKeyboardFocus.Shape := stRectangle;
+    FKeyboardFocus.Brush.Style := bsClear;
+    FKeyboardFocus.Pen.Style := psSolid;
+    FKeyboardFocus.Pen.Color := clHighlight;
+    FKeyboardFocus.Pen.Width := 3;
+    FKeyboardFocus.Enabled := False;
+  end;
+
+  FKeyboardFocus.SetBounds(Node.Left - 3, Node.Top - 3,
+    Node.Width + 6, Node.Height + 6);
+  FKeyboardFocus.Visible := True;
+  FKeyboardFocus.BringToFront;
+end;
+
+procedure TForm1.ToggleKeyboardMode;
+begin
+  FKeyboardMode := not FKeyboardMode;
+  if FKeyboardMode then
+  begin
+    FKeyboardIndex := 0;
+    g_core.utils.SetClickThrough(Self, False);
+    ShowWindow(Handle, SW_SHOW);
+    SetForegroundWindow(Handle);
+    try
+      SetFocus;
+    except
+      on E: Exception do
+      begin
+        FKeyboardMode := False;
+        LogMessage('WARN', 'dock.keyboard.focus', E.Message);
+        Exit;
+      end;
+    end;
+    UpdateKeyboardFocus;
+  end
+  else
+  begin
+    if Assigned(FKeyboardFocus) then
+      FKeyboardFocus.Visible := False;
+    if fpTop in FormPosition then
+      g_core.utils.SetClickThrough(Self, True)
+    else
+      g_core.utils.SetClickThrough(Self, False);
+  end;
+end;
+
+procedure TForm1.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if not FKeyboardMode then
+    Exit;
+
+  case Key of
+    VK_LEFT:
+      if FKeyboardIndex > 0 then
+        Dec(FKeyboardIndex);
+    VK_RIGHT:
+      if FKeyboardIndex < Length(g_core.nodes.Nodes) - 1 then
+        Inc(FKeyboardIndex);
+    VK_HOME:
+      FKeyboardIndex := 0;
+    VK_END:
+      FKeyboardIndex := Length(g_core.nodes.Nodes) - 1;
+    VK_RETURN, VK_SPACE:
+      if (FKeyboardIndex >= 0) and (FKeyboardIndex < Length(g_core.nodes.Nodes)) and
+        Assigned(g_core.nodes.Nodes[FKeyboardIndex]) then
+        node_click(g_core.nodes.Nodes[FKeyboardIndex]);
+    VK_ESCAPE:
+      ToggleKeyboardMode;
+  else
+    Exit;
+  end;
+
+  UpdateKeyboardFocus;
+  Key := 0;
+end;
+
 procedure TForm1.nodeimgload();
 var
   kys: TDictionary<string, TSettingItem>;
+  ProcessedImages: TDictionary<string, Boolean>;
+  MValue: TSettingItem;
+  Key, ImageFileName, ImagePath: string;
+  NewImage, PreviousImage: TImage;
 begin
-
   kys := g_core.json.Settings;
-
-  var keys := kys.keys;
-  for var Key in keys do
-  begin
-    var MValue := kys.Items[Key];
-    var p: timage;
-    if not g_core.ImageCache.TryGetValue(MValue.image_file_name, p) then
+  ProcessedImages := TDictionary<string, Boolean>.Create;
+  try
+    for Key in g_core.json.Order do
     begin
-      p := TImage.Create(nil);
-      p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + MValue.image_file_name);
-      g_core.ImageCache.Add(MValue.image_file_name, p);
+      if not kys.TryGetValue(Key, MValue) then
+        Continue;
 
-    end
+      ImageFileName := MValue.image_file_name;
+      if (ImageFileName = '') or ProcessedImages.ContainsKey(ImageFileName) then
+        Continue;
+      ProcessedImages.Add(ImageFileName, True);
 
+      ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+        'img' + PathDelim + ImageFileName;
+      NewImage := TImage.Create(nil);
+      try
+        try
+          NewImage.Picture.LoadFromFile(ImagePath);
+        except
+          on E: Exception do
+          begin
+            // Keep the last known-good cached image if the source is temporarily
+            // unavailable or invalid. If no cache exists, retain an empty image
+            // so node construction does not retry the same failing file load.
+            LogMessage('WARN', 'dock.image', ImageFileName + ': ' + E.Message);
+            if g_core.ImageCache.ContainsKey(ImageFileName) then
+              FreeAndNil(NewImage)
+            else
+            begin
+              NewImage.Picture.Clear;
+              g_core.ImageCache.Add(ImageFileName, NewImage);
+              NewImage := nil;
+            end;
+            Continue;
+          end;
+        end;
+
+        if g_core.ImageCache.TryGetValue(ImageFileName, PreviousImage) then
+        begin
+          g_core.ImageCache.AddOrSetValue(ImageFileName, NewImage);
+          NewImage := nil;
+          PreviousImage.Free;
+        end
+        else
+        begin
+          g_core.ImageCache.Add(ImageFileName, NewImage);
+          NewImage := nil;
+        end;
+      finally
+        NewImage.Free;
+      end;
+    end;
+  finally
+    ProcessedImages.Free;
   end;
-
 end;
 
 
@@ -161,15 +362,16 @@ procedure TForm1.CalculateAndPositionNodes();
 var
   Node: _node;
   I, NodeCount, NodeSize, NodeGap: Integer;
-  v: TSettingItem;
   ClientCenterY: Integer;
   kys: TDictionary<string, TSettingItem>;
+  keys: TArray<string>;
 begin
 
   NodeSize := g_core.nodes.node_size;
-  NodeGap := g_core.nodes.node_gap;
-  NodeCount := g_core.json.Settings.Count;
+  NodeGap := ScaleMetric(g_core.nodes.node_gap);
   kys := g_core.json.Settings;
+  keys := g_core.json.Order.ToArray;
+  NodeCount := Length(keys);
 
 //  ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor)) div 2;
   ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor) / 2);
@@ -178,15 +380,28 @@ begin
 
       g_core.nodes.count := NodeCount;
 
+      // Clear transient references before destroying controls; timer and drag
+      // callbacks must never retain a pointer to a freed launcher node.
+      node_at_cursor := nil;
+      FPressedNodeKey := '';
+      FDragStartPoint := Point(0, 0);
+      FDragMoved := False;
+      EventDef.isLeftClick := False;
+
+      // Hover text belongs to the old node controls. Clear it for every
+      // rebuild path, not only node_rebuilder, before those controls are freed.
+      hoverLabel := False;
+      gdraw_text := '';
+      if Assigned(Label1) then
+        Label1.Visible := False;
+
+      if Assigned(FKeyboardFocus) then
+        FKeyboardFocus.Visible := False;
+
       if g_core.nodes.Nodes <> nil then
         for Node in g_core.nodes.Nodes do
-        begin
-          kys.TryGetValue(Node.key, v);
-          if not v.Is_path_valid then
-            FreeAndNil(v.memory_image);
           FreeAndNil(Node);
-        end;
-      g_core.nodes.Nodes := nil;  // 或 SetLength(..., 0);
+      g_core.nodes.Nodes := nil;
 
       const MAX_RATE = 0.5; // 根据您的 Rate11/Rate 逻辑确定最大值
       var ActualNodeHeight: Integer;
@@ -204,7 +419,6 @@ begin
 
       setlength(g_core.nodes.Nodes, NodeCount);
       I := 0;
-      var keys := kys.keys;
       for var Key in keys do
       begin
         var MValue := kys.Items[Key];
@@ -214,13 +428,14 @@ begin
         Node.Height := Round(NodeSize * ScaleFactor);
 
         if I = 0 then
-          Node.Left := NodeGap + exptend
+          Node.Left := NodeGap + ScaleMetric(exptend)
         else
           Node.Left := g_core.nodes.Nodes[I - 1].Left + NodeGap + Node.Width;
 
         with Node do
         begin
 
+          key := Key;
           id := I;
           name := 'node' + I.ToString;
           Top := ClientCenterY;
@@ -249,14 +464,27 @@ begin
           end
           else
           begin
-            MValue.memory_image.Position := 0;
-            Picture.LoadFromStream(MValue.memory_image);
+            // A memory-backed launcher must always carry its image stream.
+            // Treat a missing stream as a broken item rather than dereferencing nil
+            // and aborting construction of every Dock node.
+            if Assigned(MValue.memory_image) then
+            begin
+              MValue.memory_image.Position := 0;
+              Picture.LoadFromStream(MValue.memory_image);
+            end
+            else
+            begin
+              LogMessage('WARN', 'dock.image',
+                'Missing in-memory image stream for launcher: ' + Key);
+              Picture.Clear;
+            end;
           end;
 
           Stretch := true;
           OnMouseLeave := node_mouse_leave;
           OnMouseMove := node_mouse_move;
           OnMouseDown := Node_Mouse_Down;
+          OnMouseUp := Node_Mouse_Up;
           OnClick := node_click;
 
           OnMouseEnter := node_mouse_enter;
@@ -271,10 +499,22 @@ begin
       end;
 
       if NodeCount > 0 then
-        Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend;
+        Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + ScaleMetric(exptend)
+      else
+        Self.Width := NodeGap + (2 * ScaleMetric(exptend));
 
+      UpdateKeyboardFocus;
     except
-
+      on E: Exception do
+      begin
+        LogMessage('ERROR', 'dock.nodes', E.Message);
+        if g_core.nodes.Nodes <> nil then
+          for Node in g_core.nodes.Nodes do
+            FreeAndNil(Node);
+        g_core.nodes.Nodes := nil;
+        g_core.nodes.count := 0;
+        raise;
+      end;
     end;
   finally
 
@@ -301,7 +541,8 @@ end;
 
 procedure TForm1.node_mouse_leave(Sender: TObject);
 begin
-
+  if Sender = node_at_cursor then
+    node_at_cursor := nil;
   restore_state;
   RunOnce := true;
 end;
@@ -319,22 +560,37 @@ begin
   if g_core.nodes.is_configuring then
     exit;
 
-  if (EventDef.isLeftClick) then
+  if EventDef.isLeftClick then
   begin
-    if (X <> EventDef.X) or (Y <> EventDef.Y) then
+    if not FDragMoved then
     begin
-      EventDef.X := X;
-      EventDef.Y := Y;
+      GetCursorPos(lp);
+      if (Abs(lp.X - FDragStartPoint.X) >= GetSystemMetrics(SM_CXDRAG)) or
+        (Abs(lp.Y - FDragStartPoint.Y) >= GetSystemMetrics(SM_CYDRAG)) then
+        FDragMoved := True;
+    end;
 
-      move_windows(Handle);
-    end
-    else
-      timage(Sender).OnClick(self);
+    // Dragging a launcher reorders items; move the Dock itself from its empty background.
+    if FDragMoved then
+      Exit;
   end
   else
   begin
 
+    if not (Sender is _node) then
+      Exit;
     var Node := _node(Sender);
+    // Ignore events from controls that are no longer part of the active Dock.
+    var IsCurrentNode := False;
+    for var NodeIndex := 0 to Min(Length(g_core.nodes.Nodes), g_core.nodes.count) - 1 do
+      if g_core.nodes.Nodes[NodeIndex] = Node then
+      begin
+        IsCurrentNode := True;
+        Break;
+      end;
+    if not IsCurrentNode then
+      Exit;
+
     if hoverLabel then
     begin
 
@@ -375,9 +631,11 @@ begin
     else if g_core.json.Config.style = 'style-1' then
     begin
 
-      for I := 0 to g_core.nodes.count - 1 do
+      for I := 0 to Min(g_core.nodes.count, Length(g_core.nodes.Nodes)) - 1 do
       begin
         Current_node := g_core.nodes.Nodes[I];
+        if not Assigned(Current_node) then
+          Continue;
 
         a := Current_node.Left - ScreenToClient(lp).X + Current_node.Width div 2;
         b := Current_node.Top - ScreenToClient(lp).Y + Current_node.Height div 4;
@@ -390,7 +648,7 @@ begin
         NewWidth := Round(Current_node.original_size.cx * 2 * rate);
         NewHeight := Round(Current_node.original_size.cy * 2 * rate);
 
-        var maxValue: Integer := 128;
+        var maxValue: Integer := ScaleMetric(128);
 
         NewWidth := Min(NewWidth, maxValue);
         NewHeight := Min(NewHeight, maxValue);
@@ -398,12 +656,12 @@ begin
         Current_node.center_point.x := Current_node.Left + Current_node.Width div 2;
         Current_node.center_point.y := Current_node.Top + Current_node.Height div 2;
 
-        if top < top_snap_distance + 100 then
+        if top < ScaleMetric(top_snap_distance + 100) then
         begin
 
           Current_node.Width := Floor(Current_node.original_size.cx * 2 * rate);
           Current_node.height := Floor(Current_node.original_size.cx * 2 * rate);
-          Current_node.Left := Current_node.Left - Floor((Current_node.Width - Current_node.original_size.cx) * rate) - 6;
+          Current_node.Left := Current_node.Left - Floor((Current_node.Width - Current_node.original_size.cx) * rate) - ScaleMetric(6);
         end
         else
         begin
@@ -433,50 +691,180 @@ end;
 procedure TForm1.Node_Mouse_Down(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 begin
   if g_core.nodes.is_configuring then
-    exit;
-  if Button = mbleft then
+    Exit;
+  if Button = mbLeft then
   begin
-    EventDef.isLeftClick := true;
+    FPressedNodeKey := _node(Sender).key;
+    FDragMoved := False;
+    GetCursorPos(FDragStartPoint);
+    EventDef.isLeftClick := True;
     EventDef.Y := Y;
     EventDef.X := X;
   end;
+end;
 
+procedure TForm1.Node_Mouse_Up(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  CursorPosition: TPoint;
+  TargetCenter: TPoint;
+  SourceIndex, TargetIndex, I, CurrentIndex: Integer;
+  MovedNode: _node;
+  NodesMoved: Boolean;
+begin
+  NodesMoved := False;
+  if Button <> mbLeft then
+    Exit;
+
+  EventDef.isLeftClick := False;
+  if not FDragMoved then
+  begin
+    FPressedNodeKey := '';
+    Exit;
+  end;
+
+  // Keep FDragMoved set until OnClick can suppress the launch.
+  GetCursorPos(CursorPosition);
+  SourceIndex := g_core.json.Order.IndexOf(FPressedNodeKey);
+  if (Length(g_core.nodes.Nodes) = 0) or
+    (Length(g_core.nodes.Nodes) <> g_core.json.Order.Count) or
+    (SourceIndex < 0) or (SourceIndex >= Length(g_core.nodes.Nodes)) then
+  begin
+    LogMessage('WARN', 'dock.reorder', 'Skipped reorder because the visual nodes and launcher order are inconsistent');
+    Exit;
+  end;
+
+  // The visual array must correspond one-to-one with the persisted order before
+  // index-based reordering is safe.
+  for I := 0 to Length(g_core.nodes.Nodes) - 1 do
+    if not Assigned(g_core.nodes.Nodes[I]) or
+      (g_core.nodes.Nodes[I].key <> g_core.json.Order[I]) then
+    begin
+      LogMessage('WARN', 'dock.reorder', 'Skipped reorder because a launcher node is missing or out of sync');
+      Exit;
+    end;
+
+  TargetIndex := 0;
+
+  for I := 0 to Length(g_core.nodes.Nodes) - 1 do
+  begin
+    if not Assigned(g_core.nodes.Nodes[I]) then
+      Continue;
+    TargetCenter := g_core.nodes.Nodes[I].ClientToScreen(
+      Point(g_core.nodes.Nodes[I].Width div 2, g_core.nodes.Nodes[I].Height div 2));
+    if CursorPosition.X >= TargetCenter.X then
+      TargetIndex := I;
+  end;
+
+  if (SourceIndex >= 0) and (TargetIndex >= 0) and
+    (TargetIndex < g_core.json.Order.Count) and (SourceIndex <> TargetIndex) then
+  begin
+    try
+      g_core.json.Order.Move(SourceIndex, TargetIndex);
+      ReorderSettingsJSON(g_core.json.Order);
+      SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+
+      // Keep existing image controls alive while matching their array order to the model.
+      MovedNode := g_core.nodes.Nodes[SourceIndex];
+      if SourceIndex < TargetIndex then
+        for I := SourceIndex to TargetIndex - 1 do
+          g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I + 1]
+      else
+        for I := SourceIndex downto TargetIndex + 1 do
+          g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I - 1];
+      g_core.nodes.Nodes[TargetIndex] := MovedNode;
+      NodesMoved := True;
+
+      for I := 0 to Length(g_core.nodes.Nodes) - 1 do
+      begin
+        if not Assigned(g_core.nodes.Nodes[I]) then
+          raise Exception.CreateFmt('Launcher node %d disappeared during reorder', [I]);
+        g_core.nodes.Nodes[I].key := g_core.json.Order[I];
+        g_core.nodes.Nodes[I].id := I;
+      end;
+      PureCalculateAndPositionNodes();
+    except
+      on E: Exception do
+      begin
+        CurrentIndex := g_core.json.Order.IndexOf(FPressedNodeKey);
+        if (CurrentIndex >= 0) and (CurrentIndex <> SourceIndex) then
+          g_core.json.Order.Move(CurrentIndex, SourceIndex);
+        try
+          ReorderSettingsJSON(g_core.json.Order);
+          SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+        except
+          on RestoreException: Exception do
+            LogMessage('ERROR', 'dock.reorder.rollback', RestoreException.Message);
+        end;
+
+        if NodesMoved then
+        begin
+          MovedNode := g_core.nodes.Nodes[TargetIndex];
+          if SourceIndex < TargetIndex then
+            for I := TargetIndex downto SourceIndex + 1 do
+              g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I - 1]
+          else
+            for I := TargetIndex to SourceIndex - 1 do
+              g_core.nodes.Nodes[I] := g_core.nodes.Nodes[I + 1];
+          g_core.nodes.Nodes[SourceIndex] := MovedNode;
+          for I := 0 to Length(g_core.nodes.Nodes) - 1 do
+          begin
+            if not Assigned(g_core.nodes.Nodes[I]) then
+              Continue;
+            g_core.nodes.Nodes[I].key := g_core.json.Order[I];
+            g_core.nodes.Nodes[I].id := I;
+          end;
+          try
+            PureCalculateAndPositionNodes();
+          except
+            on LayoutException: Exception do
+              LogMessage('ERROR', 'dock.reorder.layout-rollback', LayoutException.Message);
+          end;
+        end;
+
+        LogMessage('ERROR', 'dock.reorder', E.Message);
+        MessageDlg('无法保存启动项顺序。' + sLineBreak + E.Message,
+          mtError, [mbOK], 0);
+      end;
+    end;
+  end;
 end;
 
 procedure TForm1.FormMouseLeave(Sender: TObject);
 begin
+  if FKeyboardMode then
+  begin
+    g_core.utils.SetClickThrough(Form1, False);
+    Exit;
+  end;
   if fpTop in FormPosition then
     g_core.utils.SetClickThrough(Form1,true)
   else
     g_core.utils.SetClickThrough(Form1,false)
 end;
 
-var
-  oldNode: string = '';
-
 procedure TForm1.node_click(Sender: TObject);
+var
+  Node: _node;
 begin
-  if _node(Sender).file_path = '' then
-    Exit;
-
-  if (oldNode = _node(Sender).Name) and (_node(Sender)._tip <> '开始菜单') then
-    Exit;
-  oldNode := _node(Sender).Name;
-
-  if _node(Sender)._tip = '开始菜单' then
+  if FDragMoved then
   begin
+    FDragMoved := False;
+    FPressedNodeKey := '';
+    Exit;
+  end;
+  Node := _node(Sender);
+  if Node.file_path = '' then
+  begin
+    EventDef.isLeftClick := False;
+    Exit;
+  end;
 
-    OpenStartOnMonitor();
-  end
-  else if _node(Sender)._tip = '' then
-    g_core.utils.launch_app(_node(Sender).file_path)
-  else if not BringWindowToFront(_node(Sender)._tip) then
-    g_core.utils.launch_app(_node(Sender).file_path)
-  else
-    g_core.utils.launch_app(_node(Sender).file_path);
+  if Node._tip = '开始菜单' then
+    OpenStartOnMonitor()
+  else if (Node._tip = '') or not BringWindowToFront(Node._tip) then
+    g_core.utils.launch_app(Node.file_path);
 
   EventDef.isLeftClick := False;
-
 end;
 
 procedure tform1.Initialize_form();
@@ -497,6 +885,8 @@ begin
   top := g_core.json.Config.Top;
 
   RegisterHotKey(Handle, 119, MOD_CONTROL, Ord('B'));
+  if not RegisterHotKey(Handle, 120, MOD_CONTROL or MOD_SHIFT, Ord('B')) then
+    LogMessage('WARN', 'dock.keyboard.hotkey', 'Unable to register Ctrl+Shift+B');
 
 end;
 
@@ -505,9 +895,13 @@ procedure TForm1.wndproc(var Msg: tmessage);
 var
   lp: TPoint;
   reducedRect: TRect;
-var
+  WorkArea: TRect;
   DpiX: UINT;
   screenHeight: Integer;
+  DropHandle: HDROP;
+  DroppedPath: string;
+  PathLength: UINT;
+  FileCount, I, AddedCount: Integer;
 begin
   inherited;
   case Msg.Msg of
@@ -516,7 +910,8 @@ begin
 
         lp := g_mousepos;
 
-        screenHeight := Screen.WorkAreaHeight;
+        WorkArea := GetWindowWorkArea(Handle);
+        screenHeight := WorkArea.Bottom;
 
         reducedRect := Rect(form1.BoundsRect.Left, form1.BoundsRect.Top, form1.BoundsRect.Right, form1.BoundsRect.Bottom - 64);
 
@@ -537,7 +932,7 @@ begin
           if RunOnce then
           begin
             RunOnce := false;
-            form1.adjust_node_layout(screenHeight);
+            form1.adjust_node_layout;
           end;
         end
         else
@@ -550,13 +945,13 @@ begin
           else if fpTop in FormPosition then
           begin
               g_core.utils.SetClickThrough(Form1,true) ;
-            if form1.Top < top_snap_distance then
-              form1.Top := -56;
+            if form1.Top < WorkArea.Top + ScaleMetric(top_snap_distance) then
+              form1.Top := WorkArea.Top - ScaleMetric(56);
           end
           else if fpBottom in FormPosition then
           begin
 
-            form1.Top := screenHeight - form1.Height + 80;
+            form1.Top := WorkArea.Bottom - form1.Height + ScaleMetric(80);
           end;
         end;
 
@@ -578,9 +973,52 @@ begin
 
         end;
       end;
+    WM_DROPFILES:
+      begin
+        DropHandle := HDROP(Msg.WParam);
+        AddedCount := 0;
+        try
+          FileCount := DragQueryFile(DropHandle, $FFFFFFFF, nil, 0);
+          for I := 0 to FileCount - 1 do
+          begin
+            PathLength := DragQueryFile(DropHandle, I, nil, 0);
+            SetLength(DroppedPath, PathLength + 1);
+            DragQueryFile(DropHandle, I, PChar(DroppedPath), PathLength + 1);
+            SetLength(DroppedPath, PathLength);
+
+            try
+              if AddDroppedLauncher(DroppedPath) then
+                Inc(AddedCount);
+            except
+              on E: Exception do
+                LogMessage('ERROR', 'dock.drop', DroppedPath + ': ' + E.Message);
+            end;
+          end;
+
+          if AddedCount > 0 then
+          begin
+            try
+              CalculateAndPositionNodes();
+              adjust_node_layout;
+              LogMessage('INFO', 'dock.drop', Format('Added %d launcher item(s)', [AddedCount]));
+            except
+              on E: Exception do
+              begin
+                LogMessage('ERROR', 'dock.drop.layout', E.Message);
+                MessageDlg('启动项已保存，但 Dock 刷新失败。请重新启动 StartX。' +
+                  sLineBreak + E.Message, mtWarning, [mbOK], 0);
+              end;
+            end;
+          end;
+        finally
+          DragFinish(DropHandle);
+        end;
+      end;
     WM_HOTKEY:
       begin
-        if Msg.WParam = 119 then
+        if Msg.WParam = 120 then
+          ToggleKeyboardMode
+        else if Msg.WParam = 119 then
         begin
           var v := get_json_value('config', 'shortcut');
 
@@ -614,11 +1052,13 @@ begin
     WM_DPICHANGED:
       begin
         DpiX := LOWORD(Msg.wParam);
+        if DpiX = 0 then
+          DpiX := GetWindowDpiCompat(Handle);
 
-          // 计算缩放比例
+        // Update the logical-to-device scale before rebuilding any controls.
         ScaleFactor := DpiX / 96.0;
 
-        node_rebuilder(Screen.WorkAreaHeight);
+        node_rebuilder;
         show_side_form();
       end;
     WM_MOUSEWHEEL:
@@ -633,54 +1073,54 @@ begin
   end;
 end;
 
-procedure TForm1.node_rebuilder(screenHeight: integer);
+procedure TForm1.node_rebuilder;
+var
+  WorkArea: TRect;
 begin
-  if finish_layout then
-  begin
-    try
-      finish_layout := false;
-      if hoverLabel then
-      begin
-        hoverLabel := false;
-        label1.Visible := false;
-      end;
-      // 计算和定位节点
-      form1.CalculateAndPositionNodes();
+  if not finish_layout then
+    Exit;
 
-      // 窗体水平居中屏幕
-      form1.Left := Screen.Width div 2 - form1.Width div 2;
-
-      //顶部
-      if form1.Top < top_snap_distance then
-      begin
-
-          g_core.utils.SetClickThrough(Form1,true) ;
-        form1.Top := -(form1.Height - visible_height) + 50;
-
-        form1.Left := Screen.Width div 2 - form1.Width div 2;
-        restore_state();
-        FormPosition := [fpTop];
-        g_core.utils.SetTaskbarAutoHide(false);
-      end
-      //底部
-      else if form1.top + form1.height > screenHeight then
-      begin
-        g_core.utils.SetTaskbarAutoHide(true);
-        form1.Top := screenHeight - form1.Height + 130;
-        form1.Left := Screen.Width div 2 - form1.Width div 2;
-        FormPosition := [fpBottom]; // 设置位置为底部
-      end
-        //中间
-      else
-      begin
-        FormPosition := [];
-
-        g_core.utils.SetTaskbarAutoHide(false);              //隐藏任务栏
-      end;
-    finally
-      finish_layout := true;
+  WorkArea := GetWindowWorkArea(Handle);
+  try
+    finish_layout := False;
+    if hoverLabel then
+    begin
+      hoverLabel := False;
+      label1.Visible := False;
     end;
 
+    CalculateAndPositionNodes();
+    Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+
+    if Top < WorkArea.Top + ScaleMetric(top_snap_distance) then
+    begin
+      g_core.utils.SetClickThrough(Form1, True);
+      Top := WorkArea.Top - (Height - ScaleMetric(visible_height)) + ScaleMetric(50);
+      Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+      restore_state();
+      FormPosition := [fpTop];
+      g_core.utils.SetTaskbarAutoHide(False);
+    end
+    else if Top + Height > WorkArea.Bottom then
+    begin
+      g_core.utils.SetTaskbarAutoHide(True);
+      Top := WorkArea.Bottom - Height + ScaleMetric(130);
+      Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+      FormPosition := [fpBottom];
+    end
+    else
+    begin
+      FormPosition := [];
+      g_core.utils.SetTaskbarAutoHide(False);
+    end;
+
+    if FKeyboardMode then
+    begin
+      g_core.utils.SetClickThrough(Self, False);
+      UpdateKeyboardFocus;
+    end;
+  finally
+    finish_layout := True;
   end;
 end;
 
@@ -702,10 +1142,6 @@ begin
   end;
 end;
 
-procedure global_hook(hwnd: hwnd; uMsg, idEvent: UINT; dwTime: DWORD); stdcall;
-begin
-end;
-
 procedure TForm1.show_side_form();
 begin
   if bottomForm <> nil then
@@ -721,141 +1157,172 @@ var
   Node: _node;
   I, NodeCount, NodeSize, NodeGap: Integer;
   ClientCenterY: Integer;
+  NextLeft: Integer;
+  HasPositionedNode: Boolean;
   kys: TDictionary<string, TSettingItem>;
   keys: TArray<string>;
 begin
 
   NodeSize := g_core.nodes.node_size;
-  NodeGap := g_core.nodes.node_gap;
-  NodeCount := g_core.json.Settings.Count;
+  NodeGap := ScaleMetric(g_core.nodes.node_gap);
   kys := g_core.json.Settings;
+  keys := g_core.json.Order.ToArray;
+  NodeCount := Min(Length(keys), Length(g_core.nodes.Nodes));
 
-  Form1.height := NodeSize + NodeSize div 2 + 130;
-  keys := kys.Keys.ToArray; // 将键集合转换为数组
-  ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor)) div 2;
+  var ActualNodeHeight := Round(NodeSize * ScaleFactor);
+  var MaxHeightIncrease := Round(ActualNodeHeight * 0.5);
+  var LabelHeight := 0;
+  if Assigned(Label1) then
+    LabelHeight := Label1.Height;
+
+  // Keep the pure-layout height consistent with full node reconstruction.
+  Self.Height := ActualNodeHeight + Round(ActualNodeHeight / 2) +
+    MaxHeightIncrease + LabelHeight + 5;
+  ClientCenterY := Round((Self.ClientHeight - ActualNodeHeight)) div 2;
+  NextLeft := NodeGap + ScaleMetric(exptend);
+  HasPositionedNode := False;
   for I := 0 to NodeCount - 1 do
   begin
-    var Key := keys[I];       // 通过索引获取键
-    var MValue := kys[Key];   // 通过键从字典中取值
-    if (I < Length(g_core.nodes.Nodes)) and (g_core.nodes.Nodes[I] <> nil) then
+    Node := g_core.nodes.Nodes[I];
+    if not Assigned(Node) then
+      Continue;
+
+    var Key := keys[I];
+    var MValue: TSettingItem;
+    if not kys.TryGetValue(Key, MValue) then
+      Continue;
+
+    Node.Width := Round(NodeSize * ScaleFactor);
+    Node.Height := Round(NodeSize * ScaleFactor);
+    Node.Left := NextLeft;
+
+    with Node do
     begin
-      Node := g_core.nodes.Nodes[I];
+      Top := ClientCenterY;
+      Center := true;
+      Transparent := true;
+      Stretch := true;
 
-      Node.Width := Round(NodeSize * ScaleFactor);
-      Node.Height := Round(NodeSize * ScaleFactor);
-
-      if I = 0 then
-        Node.Left := NodeGap + exptend
-      else
-        Node.Left := g_core.nodes.Nodes[I - 1].Left + NodeGap + Node.Width;
-
-      with Node do
-      begin
-        Top := ClientCenterY;
-        Center := true;
-        Transparent := true;
-        Stretch := true;
-
-        original_size.cx := Node.Width;
-        original_size.cy := Node.height;
-        center_point.x := Node.Left + Node.Width div 2;
-        center_point.y := Node.top + Node.height div 2;
-
-      end;
-
+      original_size.cx := Node.Width;
+      original_size.cy := Node.height;
+      center_point.x := Node.Left + Node.Width div 2;
+      center_point.y := Node.top + Node.height div 2;
     end;
-  end;
-  if NodeCount > 0 then
-    Self.Width := g_core.nodes.Nodes[NodeCount - 1].Left + g_core.nodes.Nodes[NodeCount - 1].Width + NodeGap + exptend;
 
+    // Advance from the last valid node rather than dereferencing a possibly
+    // missing predecessor in a partially rebuilt visual array.
+    NextLeft := Node.Left + Node.Width + NodeGap;
+    HasPositionedNode := True;
+  end;
+
+  if HasPositionedNode then
+    Self.Width := NextLeft + ScaleMetric(exptend)
+  else
+    Self.Width := NodeGap + (2 * ScaleMetric(exptend));
+
+  UpdateKeyboardFocus;
 end;
 
-procedure TForm1.adjust_node_layout(screenHeight: integer);
+procedure TForm1.adjust_node_layout;
+var
+  WorkArea: TRect;
 begin
-  if finish_layout then
-  begin
-    try
-      finish_layout := false;
-      if hoverLabel then
-      begin
-        hoverLabel := false;
-        label1.Visible := false;
-      end;
-      // 计算和定位节点
-      form1.PureCalculateAndPositionNodes();
+  if not finish_layout then
+    Exit;
 
-      // 窗体水平居中屏幕
-      form1.Left := Screen.Width div 2 - form1.Width div 2;
-
-      //顶部
-      if form1.Top < top_snap_distance then
-      begin
-        form1.Top := -(form1.Height - visible_height) + 50;
-
-        form1.Left := Screen.Width div 2 - form1.Width div 2;
-        restore_state();
-        FormPosition := [fpTop];
-        g_core.utils.SetTaskbarAutoHide(false);
-      end
-      //底部
-      else if form1.top + form1.height > screenHeight then
-      begin
-        g_core.utils.SetTaskbarAutoHide(true);
-        form1.Top := screenHeight - form1.Height + 130;
-        form1.Left := Screen.Width div 2 - form1.Width div 2;
-        FormPosition := [fpBottom]; // 设置位置为底部
-      end
-        //中间
-      else
-      begin
-        FormPosition := [];
-
-        g_core.utils.SetTaskbarAutoHide(false);              //隐藏任务栏
-      end;
-    finally
-      finish_layout := true;
+  WorkArea := GetWindowWorkArea(Handle);
+  try
+    finish_layout := False;
+    if hoverLabel then
+    begin
+      hoverLabel := False;
+      label1.Visible := False;
     end;
 
+    PureCalculateAndPositionNodes();
+    Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+
+    if Top < WorkArea.Top + ScaleMetric(top_snap_distance) then
+    begin
+      Top := WorkArea.Top - (Height - ScaleMetric(visible_height)) + ScaleMetric(50);
+      Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+      restore_state();
+      FormPosition := [fpTop];
+      g_core.utils.SetTaskbarAutoHide(False);
+    end
+    else if Top + Height > WorkArea.Bottom then
+    begin
+      g_core.utils.SetTaskbarAutoHide(True);
+      Top := WorkArea.Bottom - Height + 130;
+      Left := WorkArea.Left + ((WorkArea.Right - WorkArea.Left) - Width) div 2;
+      FormPosition := [fpBottom];
+    end
+    else
+    begin
+      FormPosition := [];
+      g_core.utils.SetTaskbarAutoHide(False);
+    end;
+  finally
+    finish_layout := True;
   end;
 end;
+
 
 procedure TForm1.FormShow(Sender: TObject);
 begin
 
-  ScaleFactor := 1.0;
+  // Reopening the form must preserve the monitor's effective DPI instead
+  // of resetting high-DPI layouts to 100 percent.
+  ScaleFactor := GetWindowDpiCompat(Handle) / 96.0;
   UpdateTheme(Handle);
 
   Initialize_form();
+  DragAcceptFiles(Handle, True);
 
   HideFromTaskbarAndAltTab(Handle);
 
+  // Register the built-in Start item before constructing the node controls so
+  // the ordered model and the visual node array have the same item count.
+  add_json('startx', 'Start Button.png', 'startx', '开始菜单', True, nil);
   nodeimgload();
   ConfigureLayout();
-
-  add_json('startx', 'Start Button.png', 'startx', '开始菜单', True, nil);
 
   show_side_form();
 
   hwndMonitor := Handle;
-  hMouseHook := SetWindowsHookEx(WH_MOUSE_LL, @LowLevelMouseProc, 0, 0);
+  // FormShow may run more than once; never register a second copy of a process-wide hook.
+  if hMouseHook = 0 then
+  begin
+    hMouseHook := SetWindowsHookEx(WH_MOUSE_LL, @LowLevelMouseProc, 0, 0);
+    if hMouseHook = 0 then
+      LogMessage('WARN', 'hook.mouse', 'SetWindowsHookEx failed: ' + SysErrorMessage(GetLastError));
+  end;
 
   finish_layout := true;
-    //   监控 窗口创建   焦点
-  SetCBTHook(Handle);
+  // The native helper currently exposes no confirmed unhook export. Install its CBT hook once.
+  if not cbtHookInstalled then
+  begin
+    if SetCBTHook(Handle) then
+      cbtHookInstalled := True
+    else
+      LogMessage('WARN', 'hook.cbt', 'SetCBTHook reported failure');
+  end;
 
-  var processId: DWORD;
-    //监控 窗口发生变化
-  GetWindowThreadProcessId(hwndMonitor, processId);
-  heventHook := SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, 0, @WinEventProc, processId, 0, WINEVENT_OUTOFCONTEXT);
+  if heventHook = 0 then
+  begin
+    var processId: DWORD;
+    GetWindowThreadProcessId(hwndMonitor, processId);
+    heventHook := SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, 0, @WinEventProc, processId, 0, WINEVENT_OUTOFCONTEXT);
+    if heventHook = 0 then
+      LogMessage('WARN', 'hook.winevent', 'SetWinEventHook failed: ' + SysErrorMessage(GetLastError));
+  end;
+
   SetWindowCornerPreference(Handle);
 
-  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-
-//  dllmaincpp();
-
-  SetTimer(Handle, 1101, 2000, @global_hook);
-
-  adjust_node_layout(Screen.WorkAreaHeight);
+  // Per-monitor-v2 awareness is declared in StartX.dproj before HWND creation.
+  // Changing the process awareness here is too late and can fail with
+  // ERROR_ACCESS_DENIED after the form handle already exists.
+  adjust_node_layout;
 
 end;
 
@@ -866,32 +1333,51 @@ var
   Delta: Integer;
   ExpDelta: Double;
   rate: Double;
+  LastNode: _node;
+  PreviousNode: _node;
+  HasCursorNode: Boolean;
 begin
-  var count := g_core.nodes.count;
   var tnodes := g_core.nodes.Nodes;
-  var node_gap := g_core.nodes.node_gap;
-  NewFormWidth := tnodes[count - 1].Left + tnodes[count - 1].Width + node_gap + exptend;
-    // 计算移动的增量
+  var count := Min(g_core.nodes.count, Length(tnodes));
+  var node_gap := ScaleMetric(g_core.nodes.node_gap);
+
+  // A partial rebuild may leave nil slots; find the last live node instead
+  // of assuming that the final model index always owns a visual control.
+  LastNode := nil;
+  HasCursorNode := False;
+  for j := 0 to count - 1 do
+  begin
+    if not Assigned(tnodes[j]) then
+      Continue;
+    LastNode := tnodes[j];
+    if tnodes[j] = node_at_cursor then
+      HasCursorNode := True;
+  end;
+
+  if not Assigned(LastNode) then
+    Exit;
+
+  NewFormWidth := LastNode.Left + LastNode.Width + node_gap + ScaleMetric(exptend);
   Delta := NewFormWidth - Width;
 
-  if node_at_cursor <> nil then
+  if not HasCursorNode then
+    Exit;
+
+  // Exponential easing controls the strength of the dock width adjustment.
+  rate := 0.1;
+  ExpDelta := Delta * (1 - Exp(-rate));
+  SetBounds(Left - Round(ExpDelta) div 2, Top, Width + Round(ExpDelta), Height);
+
+  PreviousNode := nil;
+  for j := 0 to count - 1 do
   begin
-       // 调整 rate 的值以控制缓动效果的强度
-    rate := 0.1;  // 值越小，缓动越慢
-
-      // 使用指数函数计算 ExpDelta
-    ExpDelta := Delta * (1 - Exp(-rate));
-
-    SetBounds(Left - Round(ExpDelta) div 2, Top, Width + Round(ExpDelta), Height);
-
-    for j := 0 to count - 1 do
-    begin
-      var inner_node := tnodes[j];
-      if j = 0 then
-        inner_node.Left := +exptend
-      else
-        inner_node.Left := tnodes[j - 1].Left + tnodes[j - 1].Width + node_gap;
-    end;
+    if not Assigned(tnodes[j]) then
+      Continue;
+    if not Assigned(PreviousNode) then
+      tnodes[j].Left := ScaleMetric(exptend)
+    else
+      tnodes[j].Left := PreviousNode.Left + PreviousNode.Width + node_gap;
+    PreviousNode := tnodes[j];
   end;
 end;
 
@@ -912,12 +1398,12 @@ begin
   //  Node.SetBounds(Node.center_point.x - NewWidth div 2, Node.center_point.y - NewHeight div 2, NewWidth, NewHeight);
 
 
-  if top < top_snap_distance + 100 then
+  if top < ScaleMetric(top_snap_distance + 100) then
   begin
 
     Node.Width := NewWidth; // Floor(Node.original_size.cx * 1 );
     Node.height := NewHeight; // Floor(Node.original_size.cx * 1 );
-    Node.Left := Node.Left - Floor((Node.Width - Node.original_size.cx) * Rate) - 6; //:= Node.Left ;
+    Node.Left := Node.Left - Floor((Node.Width - Node.original_size.cx) * Rate) - ScaleMetric(6); //:= Node.Left ;
 
   end
   else
@@ -933,6 +1419,10 @@ end;
 
 procedure TForm1.FormCreate(Sender: TObject);
 begin
+  KeyPreview := True;
+  OnKeyDown := FormKeyDown;
+  FKeyboardMode := False;
+  FKeyboardIndex := 0;
 
   SetWindowLong(Handle, GWL_EXSTYLE, GetWindowLong(Handle, GWL_EXSTYLE) or WS_EX_LAYERED);
 
@@ -943,17 +1433,16 @@ end;
 
 procedure RemoveMouseHook;
 begin
-  KillTimer(form1.Handle, 20);
-
   if hMouseHook <> 0 then
   begin
-    UnhookWindowsHookEx(hMouseHook);
+    if not UnhookWindowsHookEx(hMouseHook) then
+      LogMessage('WARN', 'hook.mouse', 'UnhookWindowsHookEx failed: ' + SysErrorMessage(GetLastError));
     hMouseHook := 0;
   end;
   if heventHook <> 0 then
   begin
-
-    UnhookWinEvent(heventHook);
+    if not UnhookWinEvent(heventHook) then
+      LogMessage('WARN', 'hook.winevent', 'UnhookWinEvent failed: ' + SysErrorMessage(GetLastError));
     heventHook := 0;
   end;
 
@@ -962,45 +1451,181 @@ end;
 procedure TForm1.FormDestroy(Sender: TObject);
 var
   SettingsObj: TJSONObject;
+  SettingItem: TSettingItem;
+  Node: _node;
 begin
+  // Destroy the owned side bar explicitly while its global reference and timer
+  // lifecycle are still under the main form's control.
+  if Assigned(bottomForm) then
+    FreeAndNil(bottomForm);
 
-
-  //  UnregisterCOM();
+  // Stop external callbacks before releasing any controls they could reference.
+  DragAcceptFiles(Handle, False);
   RemoveMouseHook();
-  //  UninstallMouseHook();
 
-  SettingsObj := g_jsonobj.GetValue('settings') as TJSONObject;
-  if SettingsObj = nil then
-    Exit;
+  // Configuration serialization is best-effort, but a malformed/missing settings
+  // object must never bypass control, hotkey, or background-image cleanup.
+  try
+    SettingsObj := nil;
+    if Assigned(g_jsonobj) then
+      if g_jsonobj.GetValue('settings') is TJSONObject then
+        SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
 
-  for var KeyValuePair in g_core.json.Settings do
-  begin
-    if (SettingsObj.GetValue(KeyValuePair.key) = nil) then
-    begin
-      if (KeyValuePair.Value.Is_path_valid) then
-        add_or_update(SettingsObj, KeyValuePair.key, KeyValuePair.Value.image_file_name, KeyValuePair.Value.FilePath, KeyValuePair.Value._tip);
-    end;
+    if Assigned(SettingsObj) then
+      for var Key in g_core.json.Order do
+        if SettingsObj.GetValue(Key) = nil then
+          if g_core.json.Settings.TryGetValue(Key, SettingItem) and SettingItem.Is_path_valid then
+            add_or_update(SettingsObj, Key, SettingItem.image_file_name,
+              SettingItem.FilePath, SettingItem._tip);
 
+    if Assigned(g_jsonobj) then
+      if g_jsonobj.GetValue('config') is TJSONObject then
+      begin
+        set_json_value('config', 'left', Left.ToString);
+        set_json_value('config', 'top', Top.ToString);
+      end;
+  except
+    on E: Exception do
+      LogMessage('ERROR', 'config.serialize', E.Message);
   end;
+
+  if Assigned(FKeyboardFocus) then
+  begin
+    FKeyboardFocus.Visible := False;
+    FreeAndNil(FKeyboardFocus);
+  end;
+  FKeyboardMode := False;
+  FKeyboardIndex := -1;
+  node_at_cursor := nil;
+  FPressedNodeKey := '';
+  FDragStartPoint := Point(0, 0);
+  FDragMoved := False;
+  EventDef.isLeftClick := False;
+  hoverLabel := False;
+  gdraw_text := '';
+  if Assigned(Label1) then
+    Label1.Visible := False;
 
   if g_core.nodes.Nodes <> nil then
-    for var Node in g_core.nodes.Nodes do
-    begin
+  begin
+    for Node in g_core.nodes.Nodes do
+      if Assigned(Node) then
+        FreeAndNil(Node);
+    g_core.nodes.Nodes := nil;
+    g_core.nodes.count := 0;
+  end;
 
-      FreeAndNil(Node);
+  FreeAndNil(main_background);
+  if HandleAllocated then
+  begin
+    if not UnregisterHotKey(Handle, 119) and (GetLastError <> ERROR_HOTKEY_NOT_REGISTERED) then
+      LogMessage('WARN', 'dock.hotkey', 'Unable to unregister hotkey 119: ' + SysErrorMessage(GetLastError));
+    if not UnregisterHotKey(Handle, 120) and (GetLastError <> ERROR_HOTKEY_NOT_REGISTERED) then
+      LogMessage('WARN', 'dock.hotkey', 'Unable to unregister hotkey 120: ' + SysErrorMessage(GetLastError));
+  end;
+
+  if Assigned(g_jsonobj) then
+  begin
+    try
+      SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+    except
+      on E: Exception do
+      begin
+        LogMessage('ERROR', 'config.save', E.Message);
+        MessageDlg('StartX 无法保存配置文件。请检查文件权限和磁盘空间。' +
+          sLineBreak + E.Message, mtError, [mbOK], 0);
+      end;
     end;
-  set_json_value('config', 'left', left.ToString);
-
-  set_json_value('config', 'top', top.ToString);
-
-  main_background.Free;
-  UnregisterHotKey(Handle, 119);
-  try
-    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
-  except
-
   end;
 end;
+
+function TForm1.AddDroppedLauncher(const FilePath: string): Boolean;
+var
+  Key: string;
+  ExistingKey: string;
+  ExistingItem: TSettingItem;
+  ImageFileName: string;
+  ImagePath: string;
+  DisplayName: string;
+  NormalizedTarget: string;
+  CachedImage: TImage;
+begin
+  Result := False;
+  if (FilePath = '') or
+    not (FileExists(FilePath) or DirectoryExists(FilePath) or
+      (LowerCase(Copy(FilePath, 1, 7)) = 'http://') or
+      (LowerCase(Copy(FilePath, 1, 8)) = 'https://')) then
+  begin
+    LogMessage('WARN', 'dock.drop', 'Ignored unsupported or missing target: ' + FilePath);
+    Exit;
+  end;
+
+  for ExistingKey in g_core.json.Order do
+    if g_core.json.Settings.TryGetValue(ExistingKey, ExistingItem) and
+      SameText(ExistingItem.FilePath, FilePath) then
+      Exit;
+
+  if (LowerCase(Copy(FilePath, 1, 7)) = 'http://') or
+    (LowerCase(Copy(FilePath, 1, 8)) = 'https://') then
+    NormalizedTarget := LowerCase(FilePath)
+  else
+    NormalizedTarget := LowerCase(ExpandFileName(FilePath));
+  Key := THashMD5.GetHashString(NormalizedTarget);
+  if g_core.json.Settings.ContainsKey(Key) then
+    Exit;
+
+  // Use the bundled generic launcher icon; users can replace it in Settings.
+  ImageFileName := 'a.png';
+  ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+    'img' + PathDelim + ImageFileName;
+  if not FileExists(ImagePath) then
+    raise Exception.Create('Bundled fallback icon is missing: ' + ImagePath);
+
+  if not g_core.ImageCache.TryGetValue(ImageFileName, CachedImage) then
+  begin
+    CachedImage := TImage.Create(nil);
+    try
+      CachedImage.Picture.LoadFromFile(ImagePath);
+      g_core.ImageCache.Add(ImageFileName, CachedImage);
+    except
+      CachedImage.Free;
+      raise;
+    end;
+  end;
+
+  DisplayName := ExtractFileName(ExcludeTrailingPathDelimiter(FilePath));
+  if DisplayName = '' then
+    DisplayName := FilePath;
+
+  add_json(Key, ImageFileName, FilePath, DisplayName, True, nil);
+  try
+    add_or_update(TJSONObject(g_jsonobj.GetValue('settings')),
+      Key, ImageFileName, FilePath, DisplayName);
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+  except
+    on E: Exception do
+    begin
+      LogMessage('ERROR', 'dock.drop.persist', FilePath + ': ' + E.Message);
+      try
+        remove_json(Key);
+        del_json_value('settings', Key);
+      except
+        on RollbackException: Exception do
+        begin
+          LogMessage('ERROR', 'dock.drop.rollback',
+            FilePath + ': ' + RollbackException.Message);
+          raise Exception.CreateFmt(
+            'Unable to save dropped launcher (%s); rollback also failed (%s)',
+            [E.Message, RollbackException.Message]);
+        end;
+      end;
+      raise;
+    end;
+  end;
+
+  Result := True;
+end;
+
 
 procedure TForm1.form_mouse_wheel(WheelMsg: TWMMouseWheel);
 begin
@@ -1038,10 +1663,9 @@ begin
   g_core.nodes.is_configuring := False;
 
   CalculateAndPositionNodes();
-  var PrimaryMonitorHeight := Screen.monitors[0].height;
-
-  if Form1.top > PrimaryMonitorHeight then
-    Form1.top := 0;
+  var WorkArea := GetWindowWorkArea(Handle);
+  if Form1.Top > WorkArea.Bottom then
+    Form1.Top := WorkArea.Top;
 
   restore_state();
 

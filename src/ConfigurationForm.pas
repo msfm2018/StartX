@@ -22,12 +22,14 @@ type
     ScrollBox1: TScrollBox;
     pbottom: TPanel;
     CheckBox1: TCheckBox;
+    CheckBoxAutoRun: TCheckBox;
     ListView1: TListView;
     pnl_right: TPanel;
     p1: TPanel;
     p2: TPanel;
     Image2: TImage;
     Button1: TButton;
+    Button2: TButton;
     Label2: TLabel;
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormShow(Sender: TObject);
@@ -39,18 +41,24 @@ type
     procedure ScrollBox1MouseEnter(Sender: TObject);
     procedure ScrollBox1MouseLeave(Sender: TObject);
     procedure CheckBox1Click(Sender: TObject);
+    procedure CheckBoxAutoRunClick(Sender: TObject);
     procedure FormMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure ListView1DblClick(Sender: TObject);
+    procedure ListView1KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure ListView1Resize(Sender: TObject);
     procedure btnorg_panelClick(Sender: TObject);
     procedure Image2MouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure Label2Click(Sender: TObject);
     procedure Button1Click(Sender: TObject);
+    procedure Button2Click(Sender: TObject);
     procedure FormCreate(Sender: TObject);
   private
     file_map: TDictionary<string, string>;
     procedure AddFileInfoToJson(const Key, ImageFileName, FilePath, ToolTip: string);
+    procedure CommitNewLauncher(const Key, ImageFileName, ImagePath, TargetPath, ToolTip: string);
     procedure ClearInputs;
+    procedure RemoveSelectedLauncher;
     procedure PanelMouseEnter(Sender: TObject);
     procedure PanelMouseLeave(Sender: TObject);
 
@@ -59,8 +67,14 @@ type
     procedure AdjustLastColumnWidth;
     procedure translateDblClick(Sender: TObject);
     procedure org_board_state;
+    procedure EditSelectedLauncher;
+    procedure SaveEditedLauncher;
+    procedure CancelLauncherEdit;
+    FEditing: Boolean;
+    FEditingKey: string;
 
   public
+    destructor Destroy; override;
     FShadowAlpha: Byte; // 阴影透明度 (0-255)
     FShadowColor: TColor; // 阴影颜色
 
@@ -90,7 +104,7 @@ implementation
 {$R *.dfm}
 
 uses
-  core, System.UITypes, ApplicationMain;
+  core, System.UITypes, ApplicationMain, u_log;
      // 悬浮变色按钮
 
 
@@ -128,44 +142,28 @@ end;
 
 procedure TCfgForm.PanelDblClick(Sender: TObject);
 var
-  key1, key2: string;
-  Hash, imgpath: string;
+  Key1, TargetPath, Hash, ImagePath: string;
 begin
-  key1 := SaveAppIconAsPng(TImgPanel(Sender).extendB);
+  Key1 := SaveAppIconAsPng(TImgPanel(Sender).extendB);
+  TargetPath := TImgPanel(Sender).extendB;
+  if (Key1 = '') or (TargetPath = '') then
+    Exit;
 
-  key2 := TImgPanel(Sender).extendb;
-
-  if (key1 <> '') and (key2 <> '') then
-  begin
-    g_core.utils.CopyFileToFolder(key1, ExtractFilePath(ParamStr(0)) + 'img');
-
-    Hash := THashMD5.GetHashString(ExtractFileName(key1));
-    imgpath := key1;
-
-    if file_map.TryAdd(Hash, Format('%s,%s,%s', [ExtractFileName(key1), imgpath, TImgPanel(Sender).extendA])) then
+  ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+    'img\' + ExtractFileName(Key1);
+  g_core.utils.CopyFileToFolder(Key1, ExtractFilePath(ParamStr(0)) + 'img');
+  Hash := THashMD5.GetHashString(ExtractFileName(Key1));
+  try
+    CommitNewLauncher(Hash, ExtractFileName(Key1), ImagePath, TargetPath,
+      TImgPanel(Sender).extendA);
+    ClearInputs;
+  except
+    on E: Exception do
     begin
-      AddFileInfoToJson(Hash, ExtractFileName(key1), key2, TImgPanel(Sender).extendA);
-
-      with ListView1.Items.Add do
-      begin
-        Caption := ExtractFileName(key1);  // 文件名
-        SubItems.Add(Trim(TImgPanel(Sender).extendA));  // 工具提示
-      end;
-
-      ClearInputs;
+      LogMessage('ERROR', 'settings.launcher.add', E.Message);
+      MessageDlg('添加启动项失败：' + E.Message, mtError, [mbOK], 0);
     end;
-
-    var p: timage;
-    if not g_core.ImageCache.TryGetValue(ExtractFileName(key1), p) then
-    begin
-      p := TImage.Create(nil);
-      p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + ExtractFileName(key1));
-      g_core.ImageCache.Add(ExtractFileName(key1), p);
-
-    end
-
   end;
-
 end;
 
 procedure TCfgForm.translateDblClick(Sender: TObject);
@@ -191,99 +189,159 @@ end;
 
 procedure TCfgForm.Buttoaction_translatoradd(Sender: TObject);
 var
-  key1, key2, Hash, imgpath: string;
-  utf8Text, ansi_path: PAnsiChar;
+  Key1, TargetPath, Hash, ImagePath: string;
+  Utf8Text, AnsiPath: UTF8String;
 begin
-  if CheckBox1.Checked then
-  begin
-    key1 := Trim(imgEdit1.Text);
-    key2 := Trim(filedit.Text);
-    if (key1 <> '') and (key2 <> '') then
+  try
+    TargetPath := Trim(filedit.Text);
+    if TargetPath = '' then
+      raise Exception.Create('文件路径不能为空。');
+
+    if CheckBox1.Checked then
     begin
-      g_core.utils.CopyFileToFolder(key1, ExtractFilePath(ParamStr(0)) + 'img');
+      Key1 := Trim(imgEdit1.Text);
+      if Key1 = '' then
+        raise Exception.Create('请选择图标文件。');
 
-      Hash := THashMD5.GetHashString(ExtractFileName(key1));
-      imgpath := ExtractFilePath(ParamStr(0)) + 'img\' + ExtractFileName(key1);
+      Key1 := ExtractFileName(Key1);
+      Hash := THashMD5.GetHashString(Key1);
+      if file_map.ContainsKey(Hash) or g_core.json.Settings.ContainsKey(Hash) then
+        raise Exception.Create('该图标对应的启动项已经存在。');
 
-      if file_map.TryAdd(Hash, Format('%s,%s,%s', [ExtractFileName(key1), imgpath, Trim(tip.Text)])) then
-      begin
-        AddFileInfoToJson(Hash, ExtractFileName(key1), key2, tip.Text);
-
-
-        // 使用 ListView 添加数据
-        with ListView1.Items.Add do
-        begin
-          Caption := ExtractFileName(key1);  // 文件名
-          SubItems.Add(Trim(tip.Text));       // 工具提示
-        end;
-
-        ClearInputs;
-      end;
-
-      var p: timage;
-      if not g_core.ImageCache.TryGetValue(ExtractFileName(key1), p) then
-      begin
-        p := TImage.Create(nil);
-        p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + ExtractFileName(key1));
-        g_core.ImageCache.Add(ExtractFileName(key1), p);
-
-      end
-
-    end;
-  end
-  else
-  begin
-    if (Trim(text_edit.Text) <> '') and (Trim(filedit.Text) <> '') then
+      g_core.utils.CopyFileToFolder(Trim(imgEdit1.Text),
+        ExtractFilePath(ParamStr(0)) + 'img');
+      ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+        'img\' + Key1;
+    end
+    else
     begin
-      imgpath := ExtractFilePath(ParamStr(0)) + 'img\' + FormatDateTime('yyyymmddhhnnsszzz', Now) + '.png';
+      if Trim(text_edit.Text) = '' then
+        raise Exception.Create('文字图标内容不能为空。');
 
-      utf8Text := PAnsiChar(UTF8Encode(Trim(text_edit.Text)));
-
-      ansi_path := PAnsiChar(UTF8Encode(imgpath));
+      ImagePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) +
+        'img\' + FormatDateTime('yyyymmddhhnnsszzz', Now) + '.png';
+      Utf8Text := UTF8Encode(Trim(text_edit.Text));
+      AnsiPath := UTF8Encode(ImagePath);
       if ComboBox1.Text = '图标样式1' then
-        write_png_with_text(ansi_path, utf8Text, 2)
+        write_png_with_text(PAnsiChar(AnsiPath), PAnsiChar(Utf8Text), 2)
       else
-        write_png_with_text(ansi_path, utf8Text, 1);
-
-      key1 := ExtractFileName(imgpath);
-      Hash := THashMD5.GetHashString(key1);
-
-      if file_map.TryAdd(Hash, Format('%s,%s,%s', [key1, imgpath, Trim(tip.Text)])) then
-      begin
-        AddFileInfoToJson(Hash, key1, Trim(filedit.Text), tip.Text);
-
-         // 使用 ListView 添加数据
-        with ListView1.Items.Add do
-        begin
-          Caption := key1;  // 文件名
-          SubItems.Add(Trim(tip.Text));  // 工具提示
-        end;
-
-        ClearInputs;
-      end;
-
-      var p: timage;
-      if not g_core.ImageCache.TryGetValue(key1, p) then
-      begin
-        p := TImage.Create(nil);
-        p.Picture.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'img\' + key1);
-        g_core.ImageCache.Add(key1, p);
-
-      end
-
+        write_png_with_text(PAnsiChar(AnsiPath), PAnsiChar(Utf8Text), 1);
+      Key1 := ExtractFileName(ImagePath);
     end;
-  end;
 
+    Hash := THashMD5.GetHashString(Key1);
+    CommitNewLauncher(Hash, Key1, ImagePath, TargetPath, Trim(tip.Text));
+    ClearInputs;
+  except
+    on E: Exception do
+      MessageDlg('添加启动项失败：' + E.Message, mtError, [mbOK], 0);
+  end;
 end;
 
 procedure TCfgForm.Button1Click(Sender: TObject);
 begin
-  Buttoaction_translatoradd(self);
+  if FEditing then
+    SaveEditedLauncher
+  else
+    Buttoaction_translatoradd(self);
+end;
+
+procedure TCfgForm.Button2Click(Sender: TObject);
+begin
+  if FEditing then
+    CancelLauncherEdit
+  else
+    EditSelectedLauncher;
 end;
 
 procedure TCfgForm.AddFileInfoToJson(const Key, ImageFileName, FilePath, ToolTip: string);
 begin
   add_json(Key, ImageFileName, FilePath, ToolTip, True, nil);
+end;
+
+procedure TCfgForm.CommitNewLauncher(const Key, ImageFileName, ImagePath,
+  TargetPath, ToolTip: string);
+var
+  NewImage: TImage;
+  CachedImage: TImage;
+  SettingsObj: TJSONObject;
+  ListItem: TListItem;
+  ModelTouched, JsonTouched, FileMapTouched, ListTouched: Boolean;
+begin
+  NewImage := nil;
+  CachedImage := nil;
+  ListItem := nil;
+  ModelTouched := False;
+  JsonTouched := False;
+  FileMapTouched := False;
+  ListTouched := False;
+
+  if file_map.ContainsKey(Key) or g_core.json.Settings.ContainsKey(Key) then
+    raise Exception.Create('该启动项已经存在。');
+
+  try
+    if not Assigned(g_jsonobj) or
+      not (g_jsonobj.GetValue('settings') is TJSONObject) then
+      raise Exception.Create('The launcher settings JSON section is missing');
+    SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
+
+    // Always load the just-copied file. A cache entry may belong to a
+    // previously deleted launcher that used the same filename.
+    NewImage := TImage.Create(nil);
+    NewImage.Picture.LoadFromFile(ImagePath);
+
+    ModelTouched := True;
+    AddFileInfoToJson(Key, ImageFileName, TargetPath, ToolTip);
+
+    JsonTouched := True;
+    add_or_update(SettingsObj, Key, ImageFileName, TargetPath, ToolTip);
+
+    FileMapTouched := True;
+    file_map.Add(Key, Format('%s,%s,%s',
+      [ImageFileName, TargetPath, ToolTip]));
+
+    ListItem := ListView1.Items.Add;
+    ListTouched := True;
+    ListItem.Caption := ImageFileName;
+    ListItem.SubItems.Add(Trim(ToolTip));
+
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+
+    // Node.Picture.Assign makes independent copies, so replacing the cache
+    // object cannot invalidate already-created Dock nodes.
+    if g_core.ImageCache.TryGetValue(ImageFileName, CachedImage) then
+    begin
+      g_core.ImageCache.Remove(ImageFileName);
+      CachedImage.Free;
+      CachedImage := nil;
+    end;
+    try
+      g_core.ImageCache.Add(ImageFileName, NewImage);
+      NewImage := nil;
+    except
+      on CacheError: Exception do
+      begin
+        FreeAndNil(NewImage);
+        LogMessage('WARN', 'dock.image.cache',
+          ImageFileName + ': ' + CacheError.Message);
+      end;
+    end;
+  except
+    on E: Exception do
+    begin
+      if ListTouched and Assigned(ListItem) then
+        ListItem.Delete;
+      FreeAndNil(NewImage);
+      if FileMapTouched then
+        file_map.Remove(Key);
+      if JsonTouched then
+        del_json_value('settings', Key);
+      if ModelTouched then
+        remove_json(Key);
+      LogMessage('ERROR', 'settings.launcher.add', E.Message);
+      raise;
+    end;
+  end;
 end;
 
 procedure TCfgForm.CheckBox1Click(Sender: TObject);
@@ -297,6 +355,38 @@ begin
   begin
     text_edit.Enabled := True;
     imgEdit1.Enabled := false;
+  end;
+end;
+
+procedure TCfgForm.CheckBoxAutoRunClick(Sender: TObject);
+var
+  PreviousEnabled: Boolean;
+  RollbackError: string;
+begin
+  PreviousEnabled := g_core.utils.is_auto_run_enabled;
+  try
+    g_core.utils.set_auto_run(CheckBoxAutoRun.Checked);
+    g_core.json.Config.autorun := LowerCase(BoolToStr(CheckBoxAutoRun.Checked, True));
+    set_json_value('config', 'autorun', g_core.json.Config.autorun);
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+  except
+    on E: Exception do
+    begin
+      LogMessage('ERROR', 'settings.autorun', E.Message);
+      RollbackError := '';
+      try
+        g_core.utils.set_auto_run(PreviousEnabled);
+      except
+        on RollbackException: Exception do
+          RollbackError := sLineBreak + '恢复原开机启动状态也失败：' + RollbackException.Message;
+      end;
+
+      g_core.json.Config.autorun := LowerCase(BoolToStr(PreviousEnabled, True));
+      set_json_value('config', 'autorun', g_core.json.Config.autorun);
+      CheckBoxAutoRun.Checked := PreviousEnabled;
+      MessageDlg('无法保存开机启动设置。' + sLineBreak + E.Message +
+        RollbackError, mtError, [mbOK], 0);
+    end;
   end;
 end;
 
@@ -324,12 +414,24 @@ begin
   end;
 end;
 
+destructor TCfgForm.Destroy;
+begin
+  FreeAndNil(file_map);
+  FreeAndNil(close1);
+  inherited;
+end;
+
 procedure TCfgForm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
-  form1.node_rebuilder(Screen.WorkAreaHeight);
+  if FEditing then
+    CancelLauncherEdit;
+  // Refresh disk-backed icons when the settings window closes so replaced
+  // image files are reflected in the next Dock layout.
+  form1.nodeimgload;
+  form1.node_rebuilder;
   FreeAndNil(close1);
   g_core.nodes.is_configuring := false;
-  file_map.Free;
+  FreeAndNil(file_map);
 end;
 
 procedure EnableAcrylicOrMica(AHandle: HWND);
@@ -354,6 +456,7 @@ end;
 
 procedure TCfgForm.FormCreate(Sender: TObject);
 begin
+  KeyPreview := True;
   BorderStyle := bsNone;           // 必须先去掉边框
   EnableAcrylicOrMica(Handle);     // 一行搞定毛玻璃
 
@@ -426,6 +529,17 @@ var
   v: TSettingItem;
   tmp_key: string;
 begin
+  // Reopening the settings window must restore the normal interactive state,
+  // even if it was closed while an edit session was active.
+  FEditing := False;
+  FEditingKey := '';
+  Button1.Caption := '添加';
+  Button2.Caption := '编辑所选';
+  CheckBox1.Enabled := True;
+  ListView1.Enabled := True;
+  ComboBox1.Enabled := True;
+  imgEdit1.Enabled := CheckBox1.Checked;
+  text_edit.Enabled := not CheckBox1.Checked;
 
   ListView1.Items.Clear;
 
@@ -445,9 +559,14 @@ begin
   EnableNonClientDpiScaling(Handle);
 
   filedit.Text := '';
+  CheckBoxAutoRun.Checked := g_core.utils.is_auto_run_enabled;
+  g_core.json.Config.autorun := LowerCase(BoolToStr(CheckBoxAutoRun.Checked, True));
+  set_json_value('config', 'autorun', g_core.json.Config.autorun);
+  // FormShow can run more than once when the settings window is reused.
+  FreeAndNil(file_map);
   file_map := TDictionary<string, string>.Create;
 
-  for tmp_key in g_core.json.Settings.keys do
+  for tmp_key in g_core.json.Order do
   begin
 
     if g_core.json.Settings.TryGetValue(tmp_key, v) then
@@ -509,31 +628,238 @@ begin
 end;
 
 procedure TCfgForm.ListView1DblClick(Sender: TObject);
-var
-  selectedItem: TListItem;
-  key1, Hash: string;
 begin
-  selectedItem := ListView1.Selected;
-  if selectedItem = nil then
+  RemoveSelectedLauncher;
+end;
+
+procedure TCfgForm.ListView1KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key = VK_DELETE then
+  begin
+    RemoveSelectedLauncher;
+    Key := 0;
+  end;
+end;
+
+procedure TCfgForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key = VK_ESCAPE then
+  begin
+    Close;
+    Key := 0;
+  end;
+end;
+
+procedure TCfgForm.EditSelectedLauncher;
+var
+  SelectedItem: TListItem;
+  Hash: string;
+  SettingItem: TSettingItem;
+begin
+  SelectedItem := ListView1.Selected;
+  if SelectedItem = nil then
+  begin
+    MessageDlg('请先选择要编辑的启动项。', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+
+  Hash := THashMD5.GetHashString(SelectedItem.Caption);
+  if not g_core.json.Settings.TryGetValue(Hash, SettingItem) then
+  begin
+    MessageDlg('无法读取所选启动项，配置未更改。', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+
+  FEditingKey := Hash;
+  FEditing := True;
+  filedit.Text := SettingItem.FilePath;
+  tip.Text := SettingItem._tip;
+
+  // Editing changes only the target and tooltip. Keep the existing icon and key stable.
+  CheckBox1.Enabled := False;
+  imgEdit1.Enabled := False;
+  text_edit.Enabled := False;
+  ComboBox1.Enabled := False;
+  Button1.Caption := '保存修改';
+  Button2.Caption := '取消编辑';
+  ListView1.Enabled := False;
+  filedit.SetFocus;
+end;
+
+procedure TCfgForm.SaveEditedLauncher;
+var
+  OldItem, NewItem: TSettingItem;
+  SettingsObj: TJSONObject;
+  ListItem: TListItem;
+  OldFileMapValue: string;
+  NewPath, NewTip: string;
+begin
+  if not FEditing or (FEditingKey = '') then
     Exit;
 
-  key1 := selectedItem.Caption;
-  Hash := THashMD5.GetHashString(key1);
-
-  for var Key in file_map.Keys do
+  if not g_core.json.Settings.TryGetValue(FEditingKey, OldItem) then
   begin
-    if Key = Hash then
+    MessageDlg('原启动项已不存在，无法保存修改。', mtWarning, [mbOK], 0);
+    CancelLauncherEdit;
+    Exit;
+  end;
+
+  NewPath := Trim(filedit.Text);
+  NewTip := Trim(tip.Text);
+  if NewPath = '' then
+  begin
+    MessageDlg('文件路径不能为空。', mtWarning, [mbOK], 0);
+    filedit.SetFocus;
+    Exit;
+  end;
+
+  if not file_map.TryGetValue(FEditingKey, OldFileMapValue) then
+  begin
+    MessageDlg('无法定位启动项缓存，配置未更改。', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+
+  NewItem := OldItem;
+  NewItem.FilePath := NewPath;
+  NewItem._tip := NewTip;
+  SettingsObj := nil;
+  try
+    if not Assigned(g_jsonobj) or
+      not (g_jsonobj.GetValue('settings') is TJSONObject) then
+      raise Exception.Create('The launcher settings JSON section is missing');
+    SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
+    g_core.json.Settings.AddOrSetValue(FEditingKey, NewItem);
+    if Assigned(SettingsObj) then
+      add_or_update(SettingsObj, FEditingKey, NewItem.image_file_name,
+        NewItem.FilePath, NewItem._tip);
+    file_map.AddOrSetValue(FEditingKey,
+      Format('%s,%s,%s', [NewItem.image_file_name, NewItem.FilePath, NewItem._tip]));
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+  except
+    on E: Exception do
     begin
-      ListView1.Items.Delete(selectedItem.Index);  // 删除该项
-
-      file_map.Remove(Key);
-
-      remove_json(Key);
-      del_json_value('settings', Key);
-      Break;
+      g_core.json.Settings.AddOrSetValue(FEditingKey, OldItem);
+      if Assigned(SettingsObj) then
+        add_or_update(SettingsObj, FEditingKey, OldItem.image_file_name,
+          OldItem.FilePath, OldItem._tip);
+      file_map.AddOrSetValue(FEditingKey, OldFileMapValue);
+      LogMessage('ERROR', 'settings.launcher.edit', E.Message);
+      MessageDlg('保存启动项失败，已尝试恢复原配置。' + sLineBreak + E.Message,
+        mtError, [mbOK], 0);
+      Exit;
     end;
   end;
 
+  ListItem := ListView1.Selected;
+  if Assigned(ListItem) then
+    if ListItem.SubItems.Count > 0 then
+      ListItem.SubItems[0] := NewItem._tip;
+  CancelLauncherEdit;
+end;
+
+procedure TCfgForm.CancelLauncherEdit;
+begin
+  FEditing := False;
+  FEditingKey := '';
+  CheckBox1.Enabled := True;
+  ListView1.Enabled := True;
+  imgEdit1.Enabled := CheckBox1.Checked;
+  text_edit.Enabled := not CheckBox1.Checked;
+  ComboBox1.Enabled := True;
+  Button1.Caption := '添加';
+  Button2.Caption := '编辑所选';
+  filedit.Text := '';
+  tip.Text := '无';
+  imgEdit1.Text := '';
+  text_edit.Text := '';
+end;
+
+procedure TCfgForm.RemoveSelectedLauncher;
+var
+  SelectedItem: TListItem;
+  Hash: string;
+  SettingItem: TSettingItem;
+  OtherItem: TSettingItem;
+  OtherKey: string;
+  ImageStillUsed: Boolean;
+  CachedImage: TImage;
+  ItemIndex: Integer;
+  SettingsObj: TJSONObject;
+begin
+  SelectedItem := ListView1.Selected;
+  if SelectedItem = nil then
+    Exit;
+
+  if MessageDlg('确定删除选中的启动项吗？', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+
+  Hash := THashMD5.GetHashString(SelectedItem.Caption);
+  if not file_map.ContainsKey(Hash) or
+    not g_core.json.Settings.TryGetValue(Hash, SettingItem) then
+  begin
+    MessageDlg('无法定位该启动项，配置未更改。', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+
+  ItemIndex := g_core.json.Order.IndexOf(Hash);
+  SettingsObj := nil;
+  try
+    if not Assigned(g_jsonobj) or
+      not (g_jsonobj.GetValue('settings') is TJSONObject) then
+      raise Exception.Create('The launcher settings JSON section is missing');
+    SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
+
+    // Remove the record without freeing memory_image until disk persistence succeeds.
+    if not g_core.json.Settings.Remove(Hash) then
+      raise Exception.Create('Unable to remove the launcher from the settings model');
+    if ItemIndex >= 0 then
+      g_core.json.Order.Delete(ItemIndex);
+    del_json_value('settings', Hash);
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+  except
+    on E: Exception do
+    begin
+      g_core.json.Settings.AddOrSetValue(Hash, SettingItem);
+      if (ItemIndex >= 0) and not g_core.json.Order.Contains(Hash) then
+        g_core.json.Order.Insert(Min(ItemIndex, g_core.json.Order.Count), Hash);
+      if Assigned(SettingsObj) then
+        add_or_update(SettingsObj, Hash, SettingItem.image_file_name,
+          SettingItem.FilePath, SettingItem._tip);
+      LogMessage('ERROR', 'settings.launcher.delete', E.Message);
+      MessageDlg('删除启动项失败，已尝试恢复原配置。' + sLineBreak + E.Message,
+        mtError, [mbOK], 0);
+      Exit;
+    end;
+  end;
+
+  // The persisted delete is now committed; release any memory-backed image.
+  if not SettingItem.Is_path_valid and Assigned(SettingItem.memory_image) then
+  begin
+    SettingItem.memory_image.Free;
+    SettingItem.memory_image := nil;
+  end;
+
+  // Remove an unused cached icon. Existing Dock nodes own Picture.Assign
+  // copies, so releasing the cache object cannot invalidate their pictures.
+  ImageStillUsed := False;
+  for OtherKey in g_core.json.Settings.Keys do
+  begin
+    OtherItem := g_core.json.Settings[OtherKey];
+    if SameText(OtherItem.image_file_name, SettingItem.image_file_name) then
+    begin
+      ImageStillUsed := True;
+      Break;
+    end;
+  end;
+  if not ImageStillUsed and
+    g_core.ImageCache.TryGetValue(SettingItem.image_file_name, CachedImage) then
+  begin
+    g_core.ImageCache.Remove(SettingItem.image_file_name);
+    CachedImage.Free;
+  end;
+
+  file_map.Remove(Hash);
+  ListView1.Items.Delete(SelectedItem.Index);
 end;
 
 procedure TCfgForm.ListView1Resize(Sender: TObject);

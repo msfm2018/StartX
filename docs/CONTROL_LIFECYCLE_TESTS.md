@@ -52,6 +52,12 @@ These cases cover the custom controls and side action bar changes. They require 
 | HK-006 | Trigger the main form's Show event more than once. | Mouse and WinEvent hooks are registered at most once; the native CBT hook installation is attempted once after success, avoiding duplicate process-wide hooks. |
 | HK-007 | Close StartX after repeated Show events. | The stored mouse and WinEvent hook handles are each unregistered once and reset; no callback remains targeting the destroyed form. |
 
+## Dock rebuild and focus overlay ownership
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| OWN-004 | Rebuild the Dock repeatedly while hover and drag interactions are active, then exit with keyboard navigation enabled. | Transient references and tooltip state are reset before node destruction; the form-owned keyboard focus overlay is hidden and explicitly freed during teardown; no stale control reference remains. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

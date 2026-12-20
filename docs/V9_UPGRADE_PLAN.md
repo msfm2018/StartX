@@ -9,12 +9,21 @@ Modern Windows Dock. Preserve the existing StartX launcher, configurable nodes, 
 - Repository: `msfm2018/StartX`
 - Baseline ref: `v8.1`
 - Baseline commit: `10ccfc0f8e4d81755e1510dca399bc3d5573d3af`
-- Working branch: `v9.0-dev`
+- Development branch: `v9.0-dev` (merged into `v8.1` by PR #2)
 - UI framework: Delphi VCL
 - Project targets: Win32 and Win64
 - License: GPL-2.0
 - The repository currently contains compiled binaries, generated Delphi artifacts, and machine-specific project paths.
 - No automated test suite or CI workflow was found in the v8.1 source tree during the initial audit.
+
+## Integration status
+
+- v9.0 implementation was merged into `v8.1` through [PR #2](https://github.com/msfm2018/StartX/pull/2).
+- Merge commit: `bbb82e30e433efe99b442e5f0f776a58d88b3d3c`.
+- Windows file and product version metadata was updated to `9.0.0.0` in `StartX.dproj`.
+- Static source review and regression-case documentation are present; Delphi compilation, Windows GUI testing, and multi-monitor/DPI runtime testing have not been performed in this environment.
+- GitHub returned no CI status checks or workflow runs for the merge commit. Do not treat the merge as a verified binary release.
+- Remaining platform/build, packaging, accessibility, and P1 audit items below remain release follow-up work.
 
 ## Audit findings
 

@@ -285,6 +285,21 @@ object CfgForm: TCfgForm
           TabOrder = 6
           OnClick = Button1Click
         end
+        object CheckBoxAutoRun: TCheckBox
+          Left = 710
+          Top = 80
+          Width = 100
+          Height = 17
+          Caption = #24320#26426#21551#21160
+          Font.Charset = ANSI_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -12
+          Font.Name = 'Tahoma'
+          Font.Style = []
+          ParentFont = False
+          TabOrder = 7
+          OnClick = CheckBoxAutoRunClick
+        end
       end
       object p2: TPanel
         Left = 0

@@ -29,6 +29,7 @@ type
     p2: TPanel;
     Image2: TImage;
     Button1: TButton;
+    Button2: TButton;
     Label2: TLabel;
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormShow(Sender: TObject);
@@ -64,6 +65,11 @@ type
     procedure AdjustLastColumnWidth;
     procedure translateDblClick(Sender: TObject);
     procedure org_board_state;
+    procedure EditSelectedLauncher;
+    procedure SaveEditedLauncher;
+    procedure CancelLauncherEdit;
+    FEditing: Boolean;
+    FEditingKey: string;
 
   public
     destructor Destroy; override;
@@ -284,7 +290,18 @@ end;
 
 procedure TCfgForm.Button1Click(Sender: TObject);
 begin
-  Buttoaction_translatoradd(self);
+  if FEditing then
+    SaveEditedLauncher
+  else
+    Buttoaction_translatoradd(self);
+end;
+
+procedure TCfgForm.Button2Click(Sender: TObject);
+begin
+  if FEditing then
+    CancelLauncherEdit
+  else
+    EditSelectedLauncher;
 end;
 
 procedure TCfgForm.AddFileInfoToJson(const Key, ImageFileName, FilePath, ToolTip: string);
@@ -472,6 +489,13 @@ var
   v: TSettingItem;
   tmp_key: string;
 begin
+  FEditing := False;
+  FEditingKey := '';
+  Button1.Caption := '添加';
+  Button2.Caption := '编辑所选';
+  CheckBox1.Enabled := True;
+  imgEdit1.Enabled := not CheckBox1.Checked;
+  text_edit.Enabled := CheckBox1.Checked;
 
   ListView1.Items.Clear;
 
@@ -578,6 +602,126 @@ begin
     Close;
     Key := 0;
   end;
+end;
+
+procedure TCfgForm.EditSelectedLauncher;
+var
+  SelectedItem: TListItem;
+  Hash: string;
+  SettingItem: TSettingItem;
+begin
+  SelectedItem := ListView1.Selected;
+  if SelectedItem = nil then
+  begin
+    MessageDlg('请先选择要编辑的启动项。', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+
+  Hash := THashMD5.GetHashString(SelectedItem.Caption);
+  if not g_core.json.Settings.TryGetValue(Hash, SettingItem) then
+  begin
+    MessageDlg('无法读取所选启动项，配置未更改。', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+
+  FEditingKey := Hash;
+  FEditing := True;
+  filedit.Text := SettingItem.FilePath;
+  tip.Text := SettingItem._tip;
+
+  // Editing changes only the target and tooltip. Keep the existing icon and key stable.
+  CheckBox1.Enabled := False;
+  imgEdit1.Enabled := False;
+  text_edit.Enabled := False;
+  ComboBox1.Enabled := False;
+  Button1.Caption := '保存修改';
+  Button2.Caption := '取消编辑';
+  filedit.SetFocus;
+end;
+
+procedure TCfgForm.SaveEditedLauncher;
+var
+  OldItem, NewItem: TSettingItem;
+  SettingsObj: TJSONObject;
+  ListItem: TListItem;
+  OldFileMapValue: string;
+  NewPath, NewTip: string;
+begin
+  if not FEditing or (FEditingKey = '') then
+    Exit;
+
+  if not g_core.json.Settings.TryGetValue(FEditingKey, OldItem) then
+  begin
+    MessageDlg('原启动项已不存在，无法保存修改。', mtWarning, [mbOK], 0);
+    CancelLauncherEdit;
+    Exit;
+  end;
+
+  NewPath := Trim(filedit.Text);
+  NewTip := Trim(tip.Text);
+  if NewPath = '' then
+  begin
+    MessageDlg('文件路径不能为空。', mtWarning, [mbOK], 0);
+    filedit.SetFocus;
+    Exit;
+  end;
+
+  if not file_map.TryGetValue(FEditingKey, OldFileMapValue) then
+  begin
+    MessageDlg('无法定位启动项缓存，配置未更改。', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+
+  NewItem := OldItem;
+  NewItem.FilePath := NewPath;
+  NewItem._tip := NewTip;
+  SettingsObj := TJSONObject(g_jsonobj.GetValue('settings'));
+  try
+    g_core.json.Settings.AddOrSetValue(FEditingKey, NewItem);
+    if Assigned(SettingsObj) then
+      add_or_update(SettingsObj, FEditingKey, NewItem.image_file_name,
+        NewItem.FilePath, NewItem._tip);
+    file_map.AddOrSetValue(FEditingKey,
+      Format('%s,%s,%s', [NewItem.image_file_name,
+        IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'img\' + NewItem.image_file_name,
+        NewItem._tip]));
+    SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
+  except
+    on E: Exception do
+    begin
+      g_core.json.Settings.AddOrSetValue(FEditingKey, OldItem);
+      if Assigned(SettingsObj) then
+        add_or_update(SettingsObj, FEditingKey, OldItem.image_file_name,
+          OldItem.FilePath, OldItem._tip);
+      file_map.AddOrSetValue(FEditingKey, OldFileMapValue);
+      LogMessage('ERROR', 'settings.launcher.edit', E.Message);
+      MessageDlg('保存启动项失败，已尝试恢复原配置。' + sLineBreak + E.Message,
+        mtError, [mbOK], 0);
+      Exit;
+    end;
+  end;
+
+  ListItem := ListView1.Selected;
+  if Assigned(ListItem) then
+    if ListItem.SubItems.Count > 0 then
+      ListItem.SubItems[0] := NewItem._tip;
+  CancelLauncherEdit;
+end;
+
+procedure TCfgForm.CancelLauncherEdit;
+begin
+  FEditing := False;
+  FEditingKey := '';
+  CheckBox1.Enabled := True;
+  imgEdit1.Enabled := CheckBox1.Checked;
+  text_edit.Enabled := not CheckBox1.Checked;
+  ComboBox1.Enabled := True;
+  Button1.Caption := '添加';
+  Button2.Caption := '编辑所选';
+  filedit.Text := '';
+  tip.Text := '无';
+  imgEdit1.Text := '';
+  text_edit.Text := '';
 end;
 
 procedure TCfgForm.RemoveSelectedLauncher;

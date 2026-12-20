@@ -92,7 +92,7 @@ implementation
 {$R *.dfm}
 
 uses
-  core, System.UITypes, ApplicationMain;
+  core, System.UITypes, ApplicationMain, u_log;
      // 悬浮变色按钮
 
 

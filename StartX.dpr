@@ -8,6 +8,7 @@ uses
   core in 'core\core.pas',
   event in 'core\event.pas',
   u_json in 'core\u_json.pas',
+  u_log in 'core\u_log.pas',
   ApplicationMain in 'src\ApplicationMain.pas' {Form1},
   ConfigurationForm in 'src\ConfigurationForm.pas' {CfgForm},
   InfoBarForm in 'src\InfoBarForm.pas' {bottomForm},

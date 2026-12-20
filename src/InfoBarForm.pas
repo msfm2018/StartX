@@ -283,8 +283,8 @@ initialization
 
 
 finalization
-  ActionMap.Free;
-  pnls.Free;
+  FreeAndNil(ActionMap);
+  FreeAndNil(pnls);
 
 end.
 

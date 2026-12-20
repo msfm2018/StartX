@@ -25,11 +25,17 @@ type
     FPressedNodeKey: string;
     FDragStartPoint: TPoint;
     FDragMoved: Boolean;
+    FKeyboardMode: Boolean;
+    FKeyboardIndex: Integer;
+    FKeyboardFocus: TShape;
 
     gdraw_text: string;
     procedure node_click(Sender: TObject);
     function AddDroppedLauncher(const FilePath: string): Boolean;
     procedure WndProc(var Msg: tmessage); override;
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure ToggleKeyboardMode;
+    procedure UpdateKeyboardFocus;
 
   private
     main_background: timage;
@@ -150,6 +156,106 @@ begin
   end;
 
   Result := CallNextHookEx(hMouseHook, nCode, wParam, lParam);
+end;
+
+procedure TForm1.UpdateKeyboardFocus;
+var
+  Node: _node;
+begin
+  if not FKeyboardMode or (Length(g_core.nodes.Nodes) = 0) then
+  begin
+    if Assigned(FKeyboardFocus) then
+      FKeyboardFocus.Visible := False;
+    Exit;
+  end;
+
+  if FKeyboardIndex < 0 then
+    FKeyboardIndex := 0;
+  if FKeyboardIndex >= Length(g_core.nodes.Nodes) then
+    FKeyboardIndex := Length(g_core.nodes.Nodes) - 1;
+
+  Node := g_core.nodes.Nodes[FKeyboardIndex];
+  if not Assigned(Node) then
+    Exit;
+
+  if not Assigned(FKeyboardFocus) then
+  begin
+    FKeyboardFocus := TShape.Create(Self);
+    FKeyboardFocus.Parent := Self;
+    FKeyboardFocus.Shape := stRectangle;
+    FKeyboardFocus.Brush.Style := bsClear;
+    FKeyboardFocus.Pen.Style := psSolid;
+    FKeyboardFocus.Pen.Color := clHighlight;
+    FKeyboardFocus.Pen.Width := 3;
+    FKeyboardFocus.Enabled := False;
+  end;
+
+  FKeyboardFocus.SetBounds(Node.Left - 3, Node.Top - 3,
+    Node.Width + 6, Node.Height + 6);
+  FKeyboardFocus.Visible := True;
+  FKeyboardFocus.BringToFront;
+end;
+
+procedure TForm1.ToggleKeyboardMode;
+begin
+  FKeyboardMode := not FKeyboardMode;
+  if FKeyboardMode then
+  begin
+    FKeyboardIndex := 0;
+    g_core.utils.SetClickThrough(Self, False);
+    ShowWindow(Handle, SW_SHOW);
+    SetForegroundWindow(Handle);
+    try
+      SetFocus;
+    except
+      on E: Exception do
+      begin
+        FKeyboardMode := False;
+        LogMessage('WARN', 'dock.keyboard.focus', E.Message);
+        Exit;
+      end;
+    end;
+    UpdateKeyboardFocus;
+  end
+  else
+  begin
+    if Assigned(FKeyboardFocus) then
+      FKeyboardFocus.Visible := False;
+    if fpTop in FormPosition then
+      g_core.utils.SetClickThrough(Self, True)
+    else
+      g_core.utils.SetClickThrough(Self, False);
+  end;
+end;
+
+procedure TForm1.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if not FKeyboardMode then
+    Exit;
+
+  case Key of
+    VK_LEFT:
+      if FKeyboardIndex > 0 then
+        Dec(FKeyboardIndex);
+    VK_RIGHT:
+      if FKeyboardIndex < Length(g_core.nodes.Nodes) - 1 then
+        Inc(FKeyboardIndex);
+    VK_HOME:
+      FKeyboardIndex := 0;
+    VK_END:
+      FKeyboardIndex := Length(g_core.nodes.Nodes) - 1;
+    VK_RETURN, VK_SPACE:
+      if (FKeyboardIndex >= 0) and (FKeyboardIndex < Length(g_core.nodes.Nodes)) and
+        Assigned(g_core.nodes.Nodes[FKeyboardIndex]) then
+        node_click(g_core.nodes.Nodes[FKeyboardIndex]);
+    VK_ESCAPE:
+      ToggleKeyboardMode;
+  else
+    Exit;
+  end;
+
+  UpdateKeyboardFocus;
+  Key := 0;
 end;
 
 procedure TForm1.nodeimgload();
@@ -643,6 +749,8 @@ begin
   top := g_core.json.Config.Top;
 
   RegisterHotKey(Handle, 119, MOD_CONTROL, Ord('B'));
+  if not RegisterHotKey(Handle, 120, MOD_CONTROL or MOD_SHIFT, Ord('B')) then
+    LogMessage('WARN', 'dock.keyboard.hotkey', 'Unable to register Ctrl+Shift+B');
 
 end;
 
@@ -772,7 +880,9 @@ begin
       end;
     WM_HOTKEY:
       begin
-        if Msg.WParam = 119 then
+        if Msg.WParam = 120 then
+          ToggleKeyboardMode
+        else if Msg.WParam = 119 then
         begin
           var v := get_json_value('config', 'shortcut');
 
@@ -1113,6 +1223,10 @@ end;
 
 procedure TForm1.FormCreate(Sender: TObject);
 begin
+  KeyPreview := True;
+  OnKeyDown := FormKeyDown;
+  FKeyboardMode := False;
+  FKeyboardIndex := 0;
 
   SetWindowLong(Handle, GWL_EXSTYLE, GetWindowLong(Handle, GWL_EXSTYLE) or WS_EX_LAYERED);
 
@@ -1175,6 +1289,7 @@ begin
 
   main_background.Free;
   UnregisterHotKey(Handle, 119);
+  UnregisterHotKey(Handle, 120);
   try
     SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
   except

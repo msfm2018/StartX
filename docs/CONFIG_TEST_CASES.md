@@ -38,7 +38,11 @@ These cases cover the v9.0 configuration loader, migration, persistence, and sta
 | CFG-018 | Change the target path and tooltip, then save. | The same launcher key and order are retained; the list tooltip and `cfg.json` are updated immediately. |
 | CFG-019 | Enter an empty target path while editing. | Save is rejected; the original launcher remains unchanged and the path field receives focus. |
 | CFG-020 | Enter a valid edit but force the `cfg.json` save to fail. | An error is shown; the original settings record, JSON entry, file-map value, and list display are restored. |
-| CFG-021 | Start editing and click Cancel edit. | No model, JSON, or list changes are made; the form returns to Add mode.
+| CFG-021 | Start editing and click Cancel edit. | No model, JSON, or list changes are made; the form returns to Add mode. |
+| CFG-022 | Add a launcher with a custom PNG icon. | The launcher appears in the list and its settings entry is saved to `cfg.json` immediately. |
+| CFG-023 | Add a text-generated icon launcher. | The generated image loads successfully, the launcher is saved immediately, and the UTF-8 text remains valid during icon generation. |
+| CFG-024 | Force the configuration save to fail while adding a launcher. | The new list item, ordered setting, JSON entry, file-map entry, and newly cached image are rolled back; the previous `cfg.json` remains intact. |
+| CFG-025 | Add a launcher whose icon filename is already registered. | The duplicate is rejected without replacing the existing launcher or icon. |
 
 ## Startup registration
 

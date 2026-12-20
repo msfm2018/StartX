@@ -489,7 +489,7 @@ procedure TForm1.Node_Mouse_Up(Sender: TObject; Button: TMouseButton; Shift: TSh
 var
   CursorPosition: TPoint;
   TargetCenter: TPoint;
-  SourceIndex, TargetIndex, I: Integer;
+  SourceIndex, TargetIndex, I, CurrentIndex: Integer;
   MovedNode: _node;
 begin
   if Button <> mbLeft then
@@ -505,7 +505,9 @@ begin
   // Keep FDragMoved set until OnClick can suppress the launch.
   GetCursorPos(CursorPosition);
   SourceIndex := g_core.json.Order.IndexOf(FPressedNodeKey);
-  TargetIndex := -1;
+  if Length(g_core.nodes.Nodes) = 0 then
+    Exit;
+  TargetIndex := 0;
 
   for I := 0 to Length(g_core.nodes.Nodes) - 1 do
   begin
@@ -544,10 +546,12 @@ begin
     except
       on E: Exception do
       begin
-        if g_core.json.Order.IndexOf(FPressedNodeKey) <> SourceIndex then
-          g_core.json.Order.Move(g_core.json.Order.IndexOf(FPressedNodeKey), SourceIndex);
+        CurrentIndex := g_core.json.Order.IndexOf(FPressedNodeKey);
+        if (CurrentIndex >= 0) and (CurrentIndex <> SourceIndex) then
+          g_core.json.Order.Move(CurrentIndex, SourceIndex);
         try
           ReorderSettingsJSON(g_core.json.Order);
+          SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
         except
           on RestoreException: Exception do
             LogMessage('ERROR', 'dock.reorder.rollback', RestoreException.Message);
@@ -652,7 +656,7 @@ begin
           if RunOnce then
           begin
             RunOnce := false;
-            form1.adjust_node_layout(screenHeight);
+            form1.adjust_node_layout;
           end;
         end
         else
@@ -665,13 +669,13 @@ begin
           else if fpTop in FormPosition then
           begin
               g_core.utils.SetClickThrough(Form1,true) ;
-            if form1.Top < top_snap_distance then
-              form1.Top := -56;
+            if form1.Top < WorkArea.Top + top_snap_distance then
+              form1.Top := WorkArea.Top - 56;
           end
           else if fpBottom in FormPosition then
           begin
 
-            form1.Top := screenHeight - form1.Height + 80;
+            form1.Top := WorkArea.Bottom - form1.Height + 80;
           end;
         end;
 

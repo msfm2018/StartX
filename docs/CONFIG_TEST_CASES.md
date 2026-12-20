@@ -49,6 +49,8 @@ These cases cover the v9.0 configuration loader, migration, persistence, and sta
 | CFG-029 | Start editing a launcher, then close the settings window without saving; reopen it. | The edit session is cancelled, the launcher remains unchanged, and the list and input controls are enabled. |
 | CFG-030 | Reopen settings with the custom-icon checkbox checked. | The icon-file input is enabled and the text-icon input is disabled, matching the add handler's branch. |
 | CFG-031 | Reopen settings with the custom-icon checkbox unchecked. | The text-icon input is enabled and the icon-file input is disabled; neither input remains disabled from a previous edit session. |
+| CFG-032 | Trigger an exception while adding a launcher from the side-panel double-click flow. | The user sees the add error and `log/startx.log` records an `ERROR` entry under `settings.launcher.add`. |
+| CFG-033 | Trigger an exception while adding a launcher from the manual add button. | The user sees the add error and `log/startx.log` records an `ERROR` entry under `settings.launcher.add`. |
 
 ## Startup registration
 

@@ -268,23 +268,27 @@ begin
 end;
 
 procedure t_utils.launch_app(const Path: string; param: string = '');
+var
+  ShellResult: HINST;
 begin
   if Path.Trim = '' then
     Exit;
+
   if param = '' then
   begin
-    if Path.Contains('https') or Path.Contains('http') or Path.Contains('.html') or Path.Contains('.htm') then
-      ShellExecute(Application.Handle, nil, PChar(Path), nil, nil, SW_SHOWNORMAL)
+    if Path.Contains('https') or Path.Contains('http') or
+      Path.Contains('.html') or Path.Contains('.htm') then
+      ShellResult := ShellExecute(Application.Handle, nil, PChar(Path), nil, nil, SW_SHOWNORMAL)
     else
-      ShellExecute(0, 'open', PChar(Path), nil, nil, SW_SHOW);
+      ShellResult := ShellExecute(0, 'open', PChar(Path), nil, nil, SW_SHOW);
   end
   else
-  begin
+    ShellResult := ShellExecute(0, 'open', PChar(Path), PChar(param), nil, SW_SHOWNORMAL);
 
-    ShellExecute(0, 'open', PChar(Path), PChar(param), nil, SW_SHOWNORMAL);
-  end;
+  if NativeInt(ShellResult) <= 32 then
+    LogMessage('ERROR', 'launch.shell',
+      Format('ShellExecute failed for "%s" (code %d)', [Path, NativeInt(ShellResult)]));
 end;
-
 
 procedure t_utils.SetClickThrough(form1:TForm;Enable: Boolean);
 const

@@ -6,6 +6,7 @@ uses
   shellapi, classes, winapi.windows, Graphics, SysUtils, messages, TLHelp32,
   Vcl.Imaging.pngimage, System.IniFiles, Registry, forms, Dwmapi, u_json,
   vcl.controls, ComObj, System.Generics.Collections, utils, ConfigurationForm,
+
   Winapi.PsAPI, System.SyncObjs, vcl.ExtCtrls, math, u_log;
 const
   WM_disActive = WM_USER + 1;
@@ -109,7 +110,9 @@ var
   app_path: string;
 
 implementation
-
+ const
+  DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+  DWMWCP_ROUND = 2;
 const
   SPI_SETDESKWALLPAPER = $0014;
   SPI_GETDESKWALLPAPER = $0073;
@@ -180,7 +183,6 @@ procedure t_utils.auto_run;
 begin
   set_auto_run(True);
 end;
-
 procedure t_utils.set_auto_run(Enabled: Boolean);
 var
   Reg: TRegistry;
@@ -191,7 +193,6 @@ begin
   Reg := TRegistry.Create(KEY_READ or KEY_WRITE);
   try
     Reg.RootKey := HKEY_CURRENT_USER;
-
     if Enabled then
     begin
       if not Reg.OpenKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run', True) then
@@ -202,7 +203,6 @@ begin
     begin
       if not Reg.OpenKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run', False) then
         Exit;
-
       if Reg.ValueExists('winbaros') then
       begin
         RegisteredPath := Reg.ReadString('winbaros');
@@ -214,7 +214,6 @@ begin
     Reg.Free;
   end;
 end;
-
 function t_utils.is_auto_run_enabled: Boolean;
 var
   Reg: TRegistry;
@@ -226,7 +225,6 @@ begin
     Reg.RootKey := HKEY_CURRENT_USER;
     if not Reg.OpenKeyReadOnly('SOFTWARE\Microsoft\Windows\CurrentVersion\Run') then
       Exit;
-
     if Reg.ValueExists('winbaros') then
     begin
       RegisteredPath := Reg.ReadString('winbaros');
@@ -236,7 +234,6 @@ begin
     Reg.Free;
   end;
 end;
-
 procedure t_utils.SetTaskbarAutoHide(autoHide: Boolean);
 var
   taskbar: hWnd;
@@ -273,7 +270,6 @@ var
 begin
   if Path.Trim = '' then
     Exit;
-
   if param = '' then
   begin
     if Path.Contains('https') or Path.Contains('http') or
@@ -284,12 +280,10 @@ begin
   end
   else
     ShellResult := ShellExecute(0, 'open', PChar(Path), PChar(param), nil, SW_SHOWNORMAL);
-
   if NativeInt(ShellResult) <= 32 then
     LogMessage('ERROR', 'launch.shell',
       Format('ShellExecute failed for "%s" (code %d)', [Path, NativeInt(ShellResult)]));
 end;
-
 procedure t_utils.SetClickThrough(form1:TForm;Enable: Boolean);
 const
   WS_EX_LAYERED = $00080000;
@@ -354,17 +348,14 @@ var
   HadPreviousItem: Boolean;
 begin
   HadPreviousItem := g_core.json.Settings.TryGetValue(Key, PreviousItem);
-
   SettingItem.image_file_name := image_file_name;
   SettingItem.FilePath := FilePath;
   SettingItem._tip := tool_tip;
   SettingItem.Is_path_valid := Is_path_valid;
   SettingItem.memory_image := memory;
-
   g_core.json.Settings.AddOrSetValue(Key, SettingItem);
   if not g_core.json.Order.Contains(Key) then
     g_core.json.Order.Add(Key);
-
   // Settings owns memory-backed launcher streams. Replacing a record releases
   // its previous stream, but never frees a stream reused by the caller.
   if HadPreviousItem and not PreviousItem.Is_path_valid and

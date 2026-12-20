@@ -15,6 +15,9 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-009 | Press and drag an icon beyond the system drag threshold. | The Dock window can still be moved as before; the drag does not launch the app. |
 | DCK-010 | Rebuild nodes after opening/closing the configuration form several times. | Existing node controls are released; no invalid memory-image pointer is freed during rebuild. |
 
+| DCK-011 | Remove or rename a launcher icon asset. | StartX logs the missing asset, keeps the remaining Dock usable, and renders an empty icon slot rather than aborting startup. |
+| DCK-012 | Configure a non-existent application path and click it. | ShellExecute failure is written to `log/startx.log`; the application remains responsive. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

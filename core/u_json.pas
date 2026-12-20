@@ -51,194 +51,6 @@ procedure set_json_value(const Section, Key, Value: string);
 procedure del_json_value(const Section, Key: string);
 procedure add_or_update(const SettingsJSON: TJSONObject; const Key, imagefilename, Path, tooltip: string);
 procedure SaveJSONToFile(const FileName: string; const JSONObject: TJSONObject);
-
-implementation
-
-const
-  CURRENT_CONFIG_SCHEMA_VERSION = 1;
-
-function JsonTextOrDefault(const Obj: TJSONObject; const Key, DefaultValue: string): string;
-var
-  Value: TJSONValue;
-begin
-  Result := DefaultValue;
-  if not Assigned(Obj) then
-    Exit;
-
-  Value := Obj.GetValue(Key);
-  if Assigned(Value) and not (Value is TJSONNull) then
-    Result := Value.Value;
-end;
-
-function JsonIntegerOrDefault(const Obj: TJSONObject; const Key: string;
-  const DefaultValue: Integer): Integer;
-var
-  TextValue: string;
-begin
-  TextValue := JsonTextOrDefault(Obj, Key, '');
-  if not TryStrToInt(TextValue, Result) then
-    Result := DefaultValue;
-end;
-
-function EnsureObjectSection(const Root: TJSONObject; const Section: string): TJSONObject;
-var
-  ExistingValue: TJSONValue;
-  ExistingPair: TJSONPair;
-begin
-  ExistingValue := Root.GetValue(Section);
-  if ExistingValue is TJSONObject then
-    Exit(TJSONObject(ExistingValue));
-
-  ExistingPair := Root.RemovePair(Section);
-  ExistingPair.Free;
-  Result := TJSONObject.Create;
-  Root.AddPair(Section, Result);
-end;
-
-procedure AddDefaultString(const Obj: TJSONObject; const Key, Value: string);
-begin
-  if not Assigned(Obj.GetValue(Key)) then
-    Obj.AddPair(Key, TJSONString.Create(Value));
-end;
-
-procedure AddDefaultInteger(const Obj: TJSONObject; const Key: string; Value: Integer);
-begin
-  if not Assigned(Obj.GetValue(Key)) then
-    Obj.AddPair(Key, TJSONNumber.Create(Value));
-end;
-
-procedure EnsureConfigDefaults(const JSONObj: TJSONObject);
-var
-  ConfigObj: TJSONObject;
-begin
-  ConfigObj := EnsureObjectSection(JSONObj, 'config');
-
-  // Keep the legacy cfg.json field names and value formats for compatibility.
-  AddDefaultString(ConfigObj, 'left', '0');
-  AddDefaultString(ConfigObj, 'top', '0');
-  AddDefaultInteger(ConfigObj, 'nodesize', 68);
-  AddDefaultString(ConfigObj, 'shortcut', '');
-  AddDefaultString(ConfigObj, 'translator', 'https://fanyi.sogou.com');
-  AddDefaultString(ConfigObj, 'debug', 'false');
-  AddDefaultString(ConfigObj, 'web3d', 'false');
-  AddDefaultString(ConfigObj, 'layout', 'left');
-  AddDefaultString(ConfigObj, 'style', 'style-1');
-  AddDefaultString(ConfigObj, 'definestart', 'true');
-  AddDefaultString(ConfigObj, 'autorun', 'false');
-end;
-
-procedure MigrateConfig(const JSONObj: TJSONObject);
-var
-  SchemaVersion: Integer;
-  ExistingPair: TJSONPair;
-begin
-  SchemaVersion := JsonIntegerOrDefault(JSONObj, 'schema_version', 0);
-  if SchemaVersion > CURRENT_CONFIG_SCHEMA_VERSION then
-    raise Exception.CreateFmt(
-      'This configuration was created by a newer StartX version (schema %d).',
-      [SchemaVersion]);
-
-  if SchemaVersion < 1 then
-  begin
-    // Version 1 introduces safe defaults and explicit opt-in startup registration.
-    EnsureObjectSection(JSONObj, 'settings');
-    EnsureConfigDefaults(JSONObj);
-    EnsureObjectSection(JSONObj, 'exclusion');
-  end;
-
-  ExistingPair := JSONObj.RemovePair('schema_version');
-  ExistingPair.Free;
-  JSONObj.AddPair('schema_version',
-    TJSONNumber.Create(CURRENT_CONFIG_SCHEMA_VERSION));
-end;
-
-function get_json_value(const Section, Key: string): string;
-var
-  SectionObj: TJSONObject;
-begin
-  Result := '';
-  if not Assigned(g_jsonobj) then
-    Exit;
-
-  if g_jsonobj.GetValue(Section) is TJSONObject then
-  begin
-    SectionObj := TJSONObject(g_jsonobj.GetValue(Section));
-    Result := JsonTextOrDefault(SectionObj, Key, '');
-  end;
-end;
-
-procedure set_json_value(const Section, Key, Value: string);
-var
-  SectionObj: TJSONObject;
-  ExistingPair: TJSONPair;
-begin
-  if not Assigned(g_jsonobj) then
-    Exit;
-
-  SectionObj := EnsureObjectSection(g_jsonobj, Section);
-
-  ExistingPair := SectionObj.RemovePair(Key);
-  ExistingPair.Free;
-  SectionObj.AddPair(Key, TJSONString.Create(Value));
-end;
-
-procedure del_json_value(const Section, Key: string);
-var
-  SectionObj: TJSONObject;
-  ExistingPair: TJSONPair;
-begin
-  if not Assigned(g_jsonobj) then
-    Exit;
-
-  if not (g_jsonobj.GetValue(Section) is TJSONObject) then
-    Exit;
-  SectionObj := TJSONObject(g_jsonobj.GetValue(Section));
-
-  ExistingPair := SectionObj.RemovePair(Key);
-  ExistingPair.Free;
-end;
-
-procedure add_or_update(const SettingsJSON: TJSONObject; const Key, imagefilename, Path, tooltip: string);
-var
-  SettingObj: TJSONObject;
-  ExistingPair: TJSONPair;
-begin
-  if not Assigned(SettingsJSON) then
-    Exit;
-
-  SettingObj := TJSONObject.Create;
-  SettingObj.AddPair('imagefilename', imagefilename);
-  SettingObj.AddPair('path', Path);
-  SettingObj.AddPair('tooltip', tooltip);
-
-  ExistingPair := SettingsJSON.RemovePair(Key);
-  ExistingPair.Free;
-  SettingsJSON.AddPair(Key, SettingObj);
-end;
-
-procedure Update_config_Value(var MySettings: TMySettings; NewIHValue: Integer; const Field: string);
-var
-  ConfigObj: TJSONObject;
-  ExistingPair: TJSONPair;
-begin
-  MySettings.Config.nodesize := NewIHValue;
-
-  if not Assigned(g_jsonobj) then
-    Exit;
-
-  ConfigObj := EnsureObjectSection(g_jsonobj, 'config');
-
-  ExistingPair := ConfigObj.RemovePair(Field);
-  ExistingPair.Free;
-  ConfigObj.AddPair(Field, TJSONNumber.Create(NewIHValue));
-end;
-
-procedure set_nodesize_value(var MySettings: TMySettings; NewIHValue: Integer);
-begin
-  Update_config_Value(MySettings, NewIHValue, 'nodesize');
-end;
-
-procedure SaveJSONToFile(const FileName: string; const JSONObject: TJSONObject);
 var
   JSONString: string;
   TempFileName: string;
@@ -252,19 +64,29 @@ begin
   BackupFileName := FileName + '.bak';
 
   try
-    TFile.WriteAllText(TempFileName, JSONString, TEncoding.UTF8);
+    try
+      TFile.WriteAllText(TempFileName, JSONString, TEncoding.UTF8);
 
-    // Keep the previous valid configuration before replacing it.
-    if TFile.Exists(FileName) then
-      TFile.Copy(FileName, BackupFileName, True);
+      // Keep the previous valid configuration before replacing it.
+      if TFile.Exists(FileName) then
+        TFile.Copy(FileName, BackupFileName, True);
 
-    if not MoveFileEx(PChar(TempFileName), PChar(FileName),
-      MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH) then
-      RaiseLastOSError;
-  finally
-    if TFile.Exists(TempFileName) then
-      TFile.Delete(TempFileName);
+      if not MoveFileEx(PChar(TempFileName), PChar(FileName),
+        MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH) then
+        RaiseLastOSError;
+    finally
+      if TFile.Exists(TempFileName) then
+        TFile.Delete(TempFileName);
+    end;
+  except
+    on E: Exception do
+    begin
+      LogMessage('ERROR', 'config.save', E.Message);
+      raise;
+    end;
   end;
+
+  LogMessage('INFO', 'config.save', 'Configuration saved successfully');
 end;
 
 function load_json_from_file(const FileName: string): TJSONObject;
@@ -296,11 +118,16 @@ begin
           FormatDateTime('yyyymmdd-hhnnss', Now) + '.bak';
         try
           TFile.Copy(FileName, BackupFileName, False);
+          LogMessage('WARN', 'config.recovery',
+            'Invalid configuration backed up to ' + BackupFileName);
         except
           on BackupError: Exception do
+          begin
+            LogMessage('ERROR', 'config.recovery', BackupError.Message);
             raise Exception.CreateFmt(
               'Configuration is invalid (%s), and its backup failed (%s). Original file was not replaced.',
               [E.Message, BackupError.Message]);
+          end;
         end;
 
         Result := TJSONObject.Create;
@@ -331,7 +158,10 @@ begin
   begin
     Key := Pair.JsonString.Value;
     if not (Pair.JsonValue is TJSONObject) then
+    begin
+      LogMessage('WARN', 'config.entry', 'Skipped malformed launcher entry: ' + Key);
       Continue;
+    end;
 
     ItemObj := TJSONObject(Pair.JsonValue);
     SettingItem.image_file_name := JsonTextOrDefault(ItemObj, 'imagefilename', '');

@@ -159,7 +159,10 @@ begin
     ClearInputs;
   except
     on E: Exception do
+    begin
+      LogMessage('ERROR', 'settings.launcher.add', E.Message);
       MessageDlg('添加启动项失败：' + E.Message, mtError, [mbOK], 0);
+    end;
   end;
 end;
 

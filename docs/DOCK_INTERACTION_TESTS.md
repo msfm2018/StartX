@@ -48,6 +48,16 @@ These cases cover launcher ordering, click/launch semantics, and pointer interac
 | DCK-043 | Exit StartX while keyboard navigation is active and a focus frame exists. | The focus frame is explicitly hidden and freed, keyboard/drag/hover transient state is reset, and Dock node controls are released once. |
 | DCK-044 | Rebuild an empty Dock after removing all launchers. | The Dock width is reset to the defined empty-state minimum instead of retaining the previous populated width. |
 
+## Hover animation and stale-event safety
+
+| ID | Input / action | Expected result |
+|---|---|---|
+| DCK-045 | Exercise style-1 magnification while the node count and visual array length temporarily differ. | The animation iterates only over the available array range and skips nil slots without dereferencing them. |
+| DCK-046 | Trigger a mouse-move callback from a launcher control that is no longer present in the active Dock node array. | The stale event is ignored; it does not update hover state, resize nodes, or initiate layout animation. |
+| DCK-047 | Move the pointer from a launcher to another control and then across the Dock. | The leaving node clears `node_at_cursor` when it owns that reference; later layout animation does not treat the departed node as hovered. |
+| DCK-048 | Run smooth layout with nil entries inside the node array and a valid node before or after them. | Width calculation uses the last live node, and repositioning skips nil entries while spacing live nodes safely. |
+| DCK-049 | Run smooth layout when every node slot is nil or the effective count is zero. | The animation exits without reading an invalid index or changing the Dock bounds. |
+
 ## Verification status
 
 The source changes have been reviewed and committed to `v9.0-dev`. These cases have not yet been executed because this environment does not provide the Delphi compiler or a Windows GUI/runtime. Mark each case as passed only after running it on Windows.

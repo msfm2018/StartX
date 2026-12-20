@@ -999,8 +999,11 @@ begin
     SaveJSONToFile(ExtractFilePath(ParamStr(0)) + 'cfg.json', g_jsonobj);
   except
     on E: Exception do
+    begin
+      LogMessage('ERROR', 'config.save', E.Message);
       MessageDlg('StartX 无法保存配置文件。请检查文件权限和磁盘空间。' +
         sLineBreak + E.Message, mtError, [mbOK], 0);
+    end;
   end;
 end;
 

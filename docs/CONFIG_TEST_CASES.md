@@ -29,6 +29,11 @@ These cases cover the v9.0 configuration loader, migration, persistence, and sta
 | CFG-009 | Change node size and Dock position, then exit normally. | Updated values are saved; previous valid file is retained as `cfg.json.bak`. |
 | CFG-010 | Force the temporary-file write or replacement to fail. | User sees a save error; the previous configuration remains intact. |
 | CFG-011 | Repeatedly save configuration. | JSON remains valid; temporary files are cleaned up; backup is refreshed from the previous file. |
+| CFG-012 | Open settings and navigate with Tab / Shift+Tab. | Focus moves through the list, text fields, checkboxes, and buttons in a predictable order. |
+| CFG-013 | Select a launcher in the list and press Delete. | A confirmation appears; confirming removes only the selected launcher and immediately saves the updated JSON. |
+| CFG-014 | Select a launcher and press Delete, then cancel the confirmation. | The launcher remains in the list, ordered model, and JSON file. |
+| CFG-015 | Make `cfg.json` unwritable, select a launcher, and confirm Delete. | The error is reported; the launcher is restored in the list/model/JSON object and is not treated as deleted. |
+| CFG-016 | Focus any settings control and press Escape. | The settings window closes through its normal close path without bypassing cleanup.
 
 ## Startup registration
 

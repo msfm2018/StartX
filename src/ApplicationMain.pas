@@ -8,7 +8,7 @@ uses
   Registry, Winapi.Dwmapi, core, Dialogs, ExtCtrls, Generics.Collections,
   Vcl.Imaging.pngimage, Winapi.ShellAPI, inifiles, Vcl.Imaging.jpeg, ComObj,
   PsAPI, utils, System.SyncObjs, System.Math, System.JSON, u_json, Vcl.Menus,
-  InfoBarForm, System.Generics.Collections, event, Vcl.StdCtrls;
+  InfoBarForm, System.Generics.Collections, event, Vcl.StdCtrls, u_log;
 
 type
   TForm1 = class(TForm)

@@ -350,7 +350,11 @@ end;
 procedure add_json(Key, image_file_name, FilePath, tool_tip: string; Is_path_valid: boolean; memory: TMemoryStream);
 var
   SettingItem: TSettingItem;
+  PreviousItem: TSettingItem;
+  HadPreviousItem: Boolean;
 begin
+  HadPreviousItem := g_core.json.Settings.TryGetValue(Key, PreviousItem);
+
   SettingItem.image_file_name := image_file_name;
   SettingItem.FilePath := FilePath;
   SettingItem._tip := tool_tip;
@@ -360,6 +364,16 @@ begin
   g_core.json.Settings.AddOrSetValue(Key, SettingItem);
   if not g_core.json.Order.Contains(Key) then
     g_core.json.Order.Add(Key);
+
+  // Settings owns memory-backed launcher streams. Replacing a record releases
+  // its previous stream, but never frees a stream reused by the caller.
+  if HadPreviousItem and not PreviousItem.Is_path_valid and
+    Assigned(PreviousItem.memory_image) and
+    (PreviousItem.memory_image <> memory) then
+  begin
+    PreviousItem.memory_image.Free;
+    PreviousItem.memory_image := nil;
+  end;
 end;
 
 procedure remove_json(Key: string);

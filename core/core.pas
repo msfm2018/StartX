@@ -361,6 +361,7 @@ end;
 procedure remove_json(Key: string);
 var
   SettingItem: TSettingItem;
+  OrderIndex: Integer;
 begin
   if g_core.json.Settings.ContainsKey(Key) then
   begin

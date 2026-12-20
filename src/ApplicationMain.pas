@@ -1057,6 +1057,7 @@ var
   I, NodeCount, NodeSize, NodeGap: Integer;
   ClientCenterY: Integer;
   NextLeft: Integer;
+  HasPositionedNode: Boolean;
   kys: TDictionary<string, TSettingItem>;
   keys: TArray<string>;
 begin
@@ -1070,6 +1071,7 @@ begin
   Form1.height := NodeSize + NodeSize div 2 + 130;
   ClientCenterY := Round((Self.ClientHeight - NodeSize * ScaleFactor)) div 2;
   NextLeft := NodeGap + exptend;
+  HasPositionedNode := False;
   for I := 0 to NodeCount - 1 do
   begin
     Node := g_core.nodes.Nodes[I];
@@ -1101,9 +1103,13 @@ begin
     // Advance from the last valid node rather than dereferencing a possibly
     // missing predecessor in a partially rebuilt visual array.
     NextLeft := Node.Left + Node.Width + NodeGap;
+    HasPositionedNode := True;
   end;
 
-  Self.Width := Max(NodeGap + (2 * exptend), NextLeft + exptend - NodeGap);
+  if HasPositionedNode then
+    Self.Width := NextLeft + exptend
+  else
+    Self.Width := NodeGap + (2 * exptend);
 
   UpdateKeyboardFocus;
 end;
